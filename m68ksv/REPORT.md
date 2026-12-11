@@ -5,6 +5,11 @@ m68ksv is our own SystemVerilog 680x0 core (`DESIGN.md`): one core for the 68000
 history of nine sessions; the sections are in order. **Start with "Handover" at the end** (what each CPU is verified
 against, open items, how to rerun every gate, how a fleet core instantiates it).
 
+**2026-11-26: FD1094 execution events** (`ev_cmp`, `cmp_reg`, `cmp_imm`, `ev_rte`; owner "Option A"): read off the
+micro-sequencer, no microcode change, clock-exact A/B against the build before it on all 14 configurations, event test
+against MAME's m68000 / m68008 callbacks 0 mismatches, 9 / 9 mutants caught - last section, "FD1094 execution events"
+(with its STATUS). The SingleStepTests suite and the fx68k lockstep could not be rerun on this machine (see there).
+
 **Status (2026-11-16, checkpoint 6).**
 - **Resource placement (checkpoint 6):** parameter `RES` picks where the control storage goes, with the same CPU clock
   for clock: `RES = 0` (default, BRAM-heavy) now takes 16 / 24 / 30 CPU M10K on the 68000 family / 68010 / 68020s
@@ -3689,3 +3694,205 @@ m68ksv_fleet #(.CPU(68000), .RES(0)) cpu (   // CPU: 68000 / 68008 / 68009 (6800
   them to a two-level control store and logic (7 / 10 / 12 CPU M10K, more ALMs). Same behaviour, clock for clock.
 - Synthesis: Quartus 17.0, no vendor IP; ROMs infer as M10K, the register file as MLAB (see `syn/quartus/README.md`
   for the checks after a compile).
+
+## FD1094 execution events (2026-11-26, owner "Option A")
+
+### STATUS (keep current; a follow-up resumes from here)
+
+- **Done:** RTL (`m68ksv_eu.sv` event block, `m68ksv.sv` ports), generator label + package constants (ROM contents
+  byte-identical), `m68ksv_all.sv` regenerated (md5 71400556), lint, event test vs MAME (0 mismatches), mutants (9 / 9),
+  clock-exact A/B (0 mismatching runs, all 14 configurations), before / after gates (table below), docs.
+- **Fleet wrapper + `m68k_o_t` superset: prepared, NOT applied** (section "Fleet"): the go was conditional on "the full
+  existing suites identical to the checkpoint", and two of them cannot run on this machine (next point).
+- **Cannot run here:** the SingleStepTests 680x0 suite (no converted `bin68000` / `suite_corrections.txt` on this
+  machine; it was in a desktop scratchpad), so `run_all.sh` / `run_family.sh` / the 010 / 020 suite runs; the fx68k
+  lockstep (`lockstep_build.sh` needs Verilator 5; only 4.204 here; fx68k's own sources are in `syn/quartus/fx68k/`).
+- Scratch of this session: `/tmp/claude-1000/-home-rodimus-Projects-ZZZ-Obsidian-FPGA-FPGA-Brain/2f7bfd81-49ca-4c69-b6b9-ff362e9fd065/scratchpad/m68ksv_events/`
+  (`orig/` = the tree before, `newsnap/` = after, `g_orig/` / `g_new/` gate outputs, `ab_out/`, `fd_out/`, `mut/`,
+  `fleet/` = the prepared package / wrapper and their lint).
+
+### What and why
+
+The FD1094 (Sega's encrypted 68000) changes state on reset, IACK, CMPI.L #imm,Dn and RTE; the decrypt stage
+`Rodimus_Chips_MiSTer/fd1094` takes the last two as strobes (its `REPORT.md` "Where the four events come from", option A).
+New `m68ksv` outputs `ev_cmp`, `cmp_reg[2:0]`, `cmp_imm[31:0]`, `ev_rte`; the contract and the reasoning are in `DESIGN.md`
+section 11, the user-facing summary in `README.md`.
+
+- **MAME's points.** `m68000gen.py` 1352-1356: cmpild at T1 of micro-word 2b9 (o#w1) for IR pattern 0c80, value
+  `(m_dt & 0xffff0000) | m_dbin`; rte at T1 of 12a (rtr1). The generated handlers (`m68000gen.py i m68000.lst 0c80` /
+  `4e73`) show where that is among the accesses: CMPI.L reads the immediate's low word (3e0), calls back, then reads the
+  next opcode (2b9) and the word after it; RTE calls back before its first stack read. MAME performs an access at its
+  micro-word's bus end, so with the FD1094 the accesses before the callback use the old state, the ones after the new.
+- **m68ksv's equivalent.** CMPI.L #imm,Dn = `IMML` (k1) + `RDY2`; IMML's third word starts the read after the immediate's
+  low word: the generator names it `IMML_3` (address 82 in all three ROM sets), package `UE0_CMPL` / `UE10_CMPL` /
+  `UE20_CMPL`; RTE = the `RTE` / `RTE10` / `RTE20` routine (`UE*_RTE`). `ev_cmp_q <= e0 && ua_r == UE_CMPL &&
+  ir_nx[15:3] == 13'h0190`, `ev_rte_q <= e0 && fin_q && ua_r == UE_RTE && ir_nx == 16'h4e73` (`!rst && !tl`), so each
+  strobe is one clk after the e0 that starts that bus cycle (S0); `cmp_reg = ir[2:0]`, `cmp_imm = {im[31:16], irc}`; the
+  top masks both with `!rst` (the reset flush's e0). The IR test is needed (IMML_3 serves every long-immediate
+  instruction, any EA); `fin_q` keeps the 68020's throwaway-frame loop (RTE20_F1 -> RTE20) to one event.
+- **Implementation choice:** a detector on existing state (micro-address register, IR, IM, IRC) - no microcode marker
+  bits, microword width unchanged, ROM contents byte-identical. Cost: 2 flip-flops and two compares (#unverified,
+  about 10-15 ALMs; not compiled - the owner compiles; the Quartus test top leaves the outputs open, so its numbers stay).
+- **Found on the way:** the qualifier `ir[15:3] == 13'h191` suggested in `fd1094/REPORT.md` is off by one: 0x0C80 >> 3
+  is 0x190. The first build used 0x191 and gave no `ev_cmp` at all (caught by a directed probe before any suite ran).
+
+### Files changed / new (all inside `m68ksv/`)
+
+| File | Change |
+|---|---|
+| `rtl/m68ksv_eu.sv` | 4 output ports; event block at the end (2 flip-flops, compares, 4 assigns) |
+| `rtl/m68ksv.sv` | 4 output ports (after `dbg_caar`), wiring, `!rst` mask |
+| `rtl/gen/m68ksv_ucode.py` | `L('IMML_3')` (a name only), 3 package lines (`UE0_*`, `UE10_*`, `UE20_*`) |
+| `rtl/m68ksv_upkg.sv` | generated: +3 lines; `m68ksv_urom.sv`, `m68ksv_drom.sv` byte-identical (md5 b8aa4b4e / 7a0d6ca6) |
+| `rtl/m68ksv_all.sv` | regenerated by `verify/tools/mkall.sh`: 62430834 -> 71400556; pre-compile check output unchanged |
+| `verify/tb/m68ksv_ualabels.h` | generated: +2 defines (`UA_IMML_3`, `UA0_IMML_3`) |
+| `syn/quartus/m68ksv_qtop.sv` | the 4 new outputs listed open (as its `dbg_*`) |
+| `verify/mame/shim/emu.h`, `verify/mame/mame_model.h/.cpp` | MAME's two callback delegates usable (null by default: unchanged behaviour, `mame8` byte-identical before / after); `hook_events`, `step1`, `aborted`, `force_interrupt`, `int_level_due` for `fdev` |
+| new: `verify/tb/fdev.cpp`, `verify/fdev_build.sh`, `verify/tools/fdev_mutants.py` | event test vs MAME, mutants |
+| new: `verify/tb/abeq.cpp`, `verify/tb/abeq_top.sv`, `verify/abeq_build.sh` | clock-exact A/B of two trees (recreates checkpoint 6's lost `cp6/abrun.sh`) |
+| new: `verify/tools/lint.sh`, `verify/tools/gates.sh`, `verify/tools/mkpool.py` | lint of every configuration, every gate runnable without the suite / fx68k, stand-in instruction pool |
+| `README.md`, `DESIGN.md` (section 11, section 8), this section | documentation |
+
+The repo's `.sh` files have no exec bit on this machine (lost in the desktop -> laptop copy; nested calls such as
+`mame8_build.sh` -> `mame/build.sh` fail): the runs here used scratch copies with exec bits; the repo's modes are unchanged.
+
+### Proof 1: no behaviour change
+
+**Clock-exact A/B** (`verify/abeq_build.sh <before> <after>`): both trees in one Verilator model, every output of the old
+port list (bus pins, strobes, FC, E / VMA, BG, HALT / RESET outputs, the 68020 bus, every `dbg_*` with a random `dbg_ra`)
+compared after every input change and every clock edge; stimulus: random program (stand-in pool + biased CMPI.L / RTE
+/ MOVE to SR / TRAP / branches over them), random waits, bus errors, IACK vector / autovector, 6800 cycles, interrupt
+levels, bus requests with and without BGACK, HALT pulses, resets, idle clocks between the phase enables, 68020 port
+sizes and CDIS. 24 runs x 2,000,000 clocks per row:
+
+| CPU | RES 0, gap 0-2 / waits 0-3 | RES 0, gap 0 / waits 0 | RES 1, gap 0-2 / waits 0-3 | RES 1, gap 0 / waits 0 | events seen (CMPI.L / RTE, RES 0 gap 0) |
+|---|---|---|---|---|---|
+| 68000 | 0 | 0 | 0 | 0 | 10,126 / 7,163 |
+| 68008 | 0 | 0 | 0 | 0 | 4,891 / 3,847 |
+| 68008FN (68009) | 0 | 0 | 0 | 0 | 5,362 / 3,866 |
+| 68EC000 (68001) | 0 | 0 | 0 | 0 | 8,245 / 5,740 |
+| 68010 | 0 | 0 | 0 | 0 | 8,352 / 6,198 |
+| 68020 | 0 | 0 | 0 | 0 | 6,561 / 4,891 |
+| 68EC020 (68021) | 0 | 0 | 0 | 0 | 6,556 / 4,973 |
+
+Mismatching runs per row (1.34 G clocks in all). Planted faults (68000, 8 runs each) all caught 8 / 8: `ev_cmp` leaking
+into `HALT_n_o`, `ev_rte` leaking into FC0, `dbg_ir` wrong only while IR = RTS.
+
+**Lint** (`verify/tools/lint.sh`, Verilator 4.204 `-Wall`, 7 CPUs x RES 0 / 1 and `m68ksv_qtop` x 7 macros x RES):
+0 errors. Warning lists against the start (path-normalised): every `m68ksv` configuration one fewer (UNUSED `ir_nx` bits,
+now used); `m68ksv_qtop` 4 more PINCONNECTEMPTY (the 4 open new outputs, the same kind as its 15 open `dbg_*`).
+Counts here: 78 / 77 (020) -> 77 / 76; qtop 103 / 100 -> 106 / 103 (checkpoint 6 recorded 102 / 99 for qtop).
+
+**Generated files:** `m68ksv_urom.sv` / `m68ksv_drom.sv` byte-identical (the generator reproduces the start's files
+exactly first: checked); `mkall.sh` pre-compile check output unchanged.
+
+**Before / after gates** (`verify/tools/gates.sh`, run on the start snapshot and on the new tree with identical inputs;
+`diff -r` of the 83 output files: **all byte-identical**, 0 build failures, 0 timeouts). The lockstep harnesses take
+their instruction pool from the suite, which is not here, so they ran on the stand-in pool (`tools/mkpool.py` from MAME's
+`m68000.lst`, without `stop.bin`: with its random STOP immediates `mame8` waits forever on a stopped MAME model): their
+counts are not the checkpoint's numbers, only before = after is.
+
+| Gate | Checkpoint 6 (suite pool, desktop) | Before (start, here) | After (here) |
+|---|---|---|---|
+| `smoke` 68000 RES 0 / 1 | 3 / 3 | 3 / 3, 3 / 3 | identical |
+| `retry` 68000 RES 0 / 1, 68008 / 68008FN / 68EC000 8-bit, 68EC000 16-bit | 8 / 8 each | 8 / 8 each (6 runs) | identical |
+| `mame8` 68008 / 68008FN / 68EC000 (40 x 300,000 clocks) | 0 mismatching runs x 3 | 0 x 3 (2,502,368 / 2,511,966 / 2,511,966 byte cycles) | identical |
+| `mus010` 4 rows (seed 41: plain, -irq, -w 2, -irq -w 2) + `-cyc` (seed 21) + RES 1 row | 0 mismatching runs | 0 on all 6 (160,000 boundaries per row; `-cyc` 128,567 / 138,964 times equal) | identical |
+| `rerun010` 7 seeds, `loop010` | as checkpoint 5 | seeds 1, 2, 7: 0; seeds 3-6: 1 mismatching run each (SR flags after a re-run); `loop010` 0 failures | identical |
+| `mus020` 13 rows (reconstructed: ports 0-3, mixed port + snippets, -irq, -w 2, -br, -halt, -rst, -mix 60, EC020 x 2) + RES 1 row | 0 mismatching runs on every row | 0 on 12 rows; `-rst` 1 (MSP byte), `-mix 60` 1 (D0) | identical |
+| `rerun020` (3 seeds x 4 runs, with / without `-x020`) | 6 of 12 / 5 of 12 | 3 of 12 / 3 of 12 | identical |
+| `dsz020` (+ `-w 0`, `-be 3`, `-be 4`), `cache020` (+ `-w 0`), `rmc020` (ports 0-3 x waits 0 / 2), `cop020` (waits 0 / 2 / 5), 68020 + 68EC020 | 0 failures | 0 failures | identical |
+| `tim020` | (not run at checkpoint 6) | 7 of 40 equal to the manual's cache case | identical |
+| `amiga020` 68020 / 68EC020 | 285 / 285 | 285 / 285 each | identical |
+| SingleStepTests suite (`run_all.sh`, `run_family.sh`, 010 / 020 suite runs) | 794,139 / 794,139 ... | **not run: suite not on this machine** | - |
+| fx68k lockstep (20 rows) | 0 / open BR-IRQ-reset-BERR rows | **not run: needs Verilator 5** | - |
+
+The nonzero rows (`rerun010` seeds 3-6, `mus020 -rst` / `-mix 60`, `rerun020`) are byte-identical in the start tree:
+they are pre-existing differences the stand-in pool happens to reach, not caused by this change, and were not
+investigated (open item for the CPU's owner).
+
+### Proof 2: the events are right (`verify/tb/fdev.cpp` vs MAME)
+
+m68ksv (68000 / 68008) and MAME's m68000 / m68008 (generated microcode core, unmodified, callbacks hooked) run the same
+random program in bus-cycle lockstep; every bus cycle is compared in order (address, FC, R/W, size, data; zero-wait runs
+also the start time) and every event of either side against the other's: kind, position (bus cycles before it), register,
+immediate, and its distance to the S0 of the next bus cycle in its own CPU (must be 0 in both: MAME calls back in the
+micro-word that starts that cycle). Program: CMPI.L #imm,Dn heavy (all eight Dn, D0 half the time, low word FFFF half the
+time, FD1094-like state values), negatives sharing the micro-code (ORI / ANDI / SUBI / ADDI / EORI .L #,Dn, CMPI.L #,(A7) /
+(A7)+ / -(A7), CMPI.B / .W, CMP.L #,Dn, CMPA.L #,An), RTE from real frames (TRAP, interrupts, trace through an RTE handler)
+and built frames (T set, user mode, odd PC), RTE in user mode, Bcc.S / BRA.S over CMPI.L / RTE, MOVE #,SR, random
+interrupt levels, odd-address reads and jumps. Interrupts follow m68ksv's decision per boundary (MAME runs one handler at
+a time behind m68ksv; the IACK gives the level), as `mus010` does with Musashi.
+
+| Configuration (`fd_out/`) | CPU clocks | bus cycles compared | CMPI.L events equal (D0 + FFFF) | RTE events equal | event mismatches | preempted at dispatch, no event (CMPI.L / RTE) |
+|---|---|---|---|---|---|---|
+| 68000 RES 0, zero wait, 8 x 16 runs | 64 M | 13,037,391 | 347,357 (97,610) | 407,926 | 0 | 44,027 / 75,075 |
+| 68000 RES 0, waits 0-3, 8 x 16 runs | 64 M | 11,271,543 | 298,951 (84,465) | 348,287 | 0 | 37,669 / 64,841 |
+| 68000 RES 1, zero wait, 4 x 16 runs | 32 M | 6,513,989 | 172,400 (48,615) | 202,268 | 0 | 22,251 / 37,359 |
+| 68008 RES 0, zero wait, 4 x 16 runs | 32 M | 6,943,694 | 91,712 (25,832) | 102,341 | 0 | 11,998 / 20,180 |
+| 68008 RES 1, waits 0-2, 4 x 16 runs | 32 M | 6,469,582 | 85,778 (23,977) | 93,663 | 0 | 10,932 / 18,697 |
+| **Total** | 224 M | 44,236,199 | **996,198 (280,499)** | **1,154,485** | **0** | 126,877 / 216,152 |
+
+Exercised in those runs: 633,200 interrupts, 301,070 trace exceptions, 131,217 privilege violations, 85,000
+address-error cycles. Every event's distance to the next S0 was 0 in both CPUs.
+
+**Bus divergences (not events; resynchronised: both CPUs reset with the same memory, the events before compared):**
+13,612 at an address-error cycle (68008: all of them - MAME's m68008 runs an odd word access as two byte accesses, the
+documented `mame8` divergence; 68000: MAME logs its internal `m_aob`, for a long access often the other word, where m68ksv
+shows fx68k's pins), 71 in a group-0 frame right after one (MAME's frame differs in some bits, e.g. I/N), 118 in junk code
+(an RTE of non-frame stack data jumped outside the program), 12 elsewhere in the program - CPU state that had already
+drifted between the two models (e.g. an exception frame's C bit after CMPA.L #imm,An: a directed check shows m68ksv's
+CMPA.L flags right - A3 = 0, #$55F4A843 -> C = 1 - so the operands differed; registers are only copied at a resync,
+never compared here). None of these can come from the event logic: the A/B above shows the event build clock-exact with
+the build before it. Two MAME interrupt quirks are followed where m68ksv (= fx68k, the real microcode) differs, counted
+per run: MAME's `end_interrupt_vector_lookup` clears `m_int_next_state`, so a higher level pending at the end of
+interrupt processing is not taken (MAME made to take it); a handler that leaves T set (RTE / MOVE to SR) overwrites
+`m_next_state` with S_TRACE after choosing interrupt processing, which then acknowledges level 0 (level restored).
+
+**Mutants** (`verify/tools/fdev_mutants.py`, 68000, `-seed 11 -runs 4 -clocks 300000`): control 0 mismatches; every mutant
+caught:
+
+| Mutant | Event mismatches |
+|---|---|
+| prefetch (both events when the opcode enters IRN, executed or not; for RTE also one cycle early) | 31,281 |
+| int_trace (right events + one when an interrupt / trace dispatch preempts CMPI.L / RTE) | 1,668 |
+| priv (right events + RTE event on the privilege violation) | 817 |
+| reg (`cmp_reg = IR[5:3]`) | 2,925 |
+| swap (immediate halves swapped) | 6,635 |
+| early (CMPI.L one bus cycle early, IMML word 1) | 13,270 |
+| late (both one bus cycle late) | 28,794 |
+| any_ea (CMPI.L to any EA) | 190 |
+| any_limm (any long immediate to Dn) | 1,185 |
+
+68010 / 68020 / 68EC020: the same rule on their own ROMs; not checked against a reference (MAME's Musashi has no FD1094
+callbacks); the A/B runs show them firing for dispatched CMPI.L #,Dn / RTE less the preempted ones (table above).
+
+### Fleet (prepared, not applied)
+
+`m68k_o_t` superset (append after `reset_n`; nothing renamed or reordered; master md5 at preparation 7ae68eb2):
+
+```systemverilog
+    logic        ev_cmp;     // FD1094 event (m68ksv): CMPI.L #imm,Dn executed, one-clk strobe
+    logic  [2:0] cmp_reg;    // n of Dn, valid with ev_cmp
+    logic [31:0] cmp_imm;    // the 32-bit immediate, valid with ev_cmp
+    logic        ev_rte;     // FD1094 event: RTE executed, one-clk strobe
+```
+
+`rtl/m68ksv_fleet.sv`: four wires, the four ports connected, four `assign o.* = ...` (diff in the scratch `fleet/fleet.diff`
+and in the session report). Lint of the proposed wrapper against a copy of the master with the block: 0 errors on all 14
+configurations, warning list = today's wrapper on today's master and the pre-event RTL (minus the `ir_nx` UNUSED);
+passaudit's comment rules (rule 7) run on both proposed files: clean. Until both are applied together, today's wrapper
+keeps compiling against the new RTL (4 PINMISSING lint warnings, the open new outputs). Apply: the block into the master
+`chip_pool_pkg.sv`, the wrapper diff into `rtl/m68ksv_fleet.sv`, then `python3 -B -I .../tools/passaudit.py --master`.
+
+### Rerun
+
+```bash
+# python3 must be "python3 -B -I" for the build scripts (a PATH shim); MAME_M68K / MAME_SRC point at the MAME source
+verify/tools/lint.sh <out> [tree]
+verify/abeq_build.sh <before tree> <after tree> <dir> <CPU> [RES] [EV]; <dir>/abeq_<CPU>_<RES> -cpu <CPU> -runs 24 -clocks 2000000 [-gap 2 -w 3] <pool>/*.bin
+verify/fdev_build.sh <dir> 68000|68008; <dir>/fdev_68000_r0 -seed N -runs 16 -clocks 500000 [-w 3]
+python3 -B -I verify/tools/fdev_mutants.py <dir>
+python3 -B -I verify/tools/mkpool.py <MAME>/src/devices/cpu/m68000/m68000.lst <pool> 512 1   # then remove stop.bin for mame8
+verify/tools/gates.sh <tree> <out> <pool>     # both trees, then diff -r <a>/out <b>/out
+```

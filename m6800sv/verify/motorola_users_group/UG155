@@ -1,0 +1,427 @@
+
+MACEPP:PROC OPTIONS(MAIN)
+/*
+COMMANDNAME:  MACEPP
+       
+PURPOSE:
+THE    MACEPP COMMAND ALLOWS THE USER TO CONVERT A MACE OBJECT FILE INTO
+A      FORMAT COMPATABLE WITH THE PROM PROGRAM.  EACH PASS OF MACEPP ON THE
+MACE   FILE WILL EXTRACT THE USER-SPECIFIED BYTE FROM EACH MACE WORD AND
+STORE  IT IN AN OUTPUT OBJECT FILE.  MACEPP REQUIRES MDOS TO BE RESIDENT.
+       
+COMMANDDESCRIPTION:
+THE    FORMAT OF THE COMMAND LINE IS AS FOLLOWS:
+       
+              MACEPP <IFILE>[,<OFILE>][;<OPTIONS>]
+
+<IFILE>IS THE NAME OF THE MACE OBJECT FILE AND <OFILE> IS THE NAME
+OF     THE OUTPUT OBJECT FILE TO BE CREATED.  BOTH <IFILE> AND <OFILE> ARE
+IN     THE STANDARD MDOS FILE NAME FORMAT WHICH IS:
+       
+              <FILENAME>[.<SUFFIX>][:<DSK.DRV>]
+       
+<FILENAME>IS 1 TO 8 CHARACTERS,  <SUFFIX> IS 1 OR 2 CHARACTERS, AND
+<DSK.DRV>IS 0, 1, 2, OR 3.
+       
+FOR    <IFILE>, IF <SUFFIX> IS NOT ENTERED IT WILL DEFAULT TO ".AO", AND
+<DSK.DRV>,IF NOT ENTERED, TO ":0".  <OFILE> IS OPTIONAL. IF ANY OF
+THE    PARTS OF THE OUTPUT FILE NAME ARE NOT SPECIFIED, THE FOLLOWING
+DEFAULTSARE UTILIZED:
+               <FILENAME>   <-  <IFILE> <FILENAME>
+               <SUFFIX>     <-  ".An" WHERE "n" IS A HEX NUMBER FROM 1 TO E
+               <DSK.DRV>    <-  <IFILE> <DSK.DRV>
+
+THE    ONLY OPTION WHICH CAN BE SPECIFIED IS THE BIT OFFSET OF THE DESIRED
+BYTE   IN THE MACE WORD. FOR EXAMPLE, IF THE MACE WORD IS 24 BITS AND THE
+SECOND BYTE IS DESIRED, THE OFFSET IS 8. IF THE THIRD BYTE IS WANTED,
+THE    OFFSET IS 16.  THE OFFSET MUST BE A MULTIPLE OF 8 AND MUST BE
+LESS   THAN THE WORD SIZE.  THE DEFAULT VALUE IS 0 (THE FIRST BYTE).
+       
+IF     <SUFFIX> FOR <OFILE> IS NOT SPECIFIED, A DEFAULT <SUFFIX> WILL
+BE     GENERATED WHICH INCORPORATES THE BIT OFFSET.  AN OFFSET OF ZERO
+WILL   GENERATE ".A1", AN OFFSET OF 8 WILL GENERATE ".A2", ETC.  THE
+MAXIMUMOFFSET, 104, WILL GENERATE ".AE".
+*/
+       
+              DECLARE
+                  1 FILEP,                        ! FILE PACKAGE FOR PFNAM
+                    2 CBUF BIN(2),
+                    2 STDFNM BIN(2),
+                  1 IOCB1,                        ! INPUT FILE IOCB
+                    2 ICSTA1,
+                    2 ICDTT1 INIT($20),
+                    2 ICDB1 CHAR(6),
+                    2 ICGDW1 CHAR(2) INIT('DK'),
+                    2 ICLUN1 CHAR INIT('0'),
+                    2 ICNAM1 CHAR(8),
+                    2 ICDUM1 DEF ICNAM1,
+                      3 ICXXX1 CHAR(6),
+                      3 ICLSN1 BIN(2), 
+                    2 ICSUF1 CHAR(2) INIT('AO'),
+                    2 ICEOF1 BIN(2) DEF ICSUF1,
+                    2 ICRIB1 BIN(2),
+                    2 ICFDF1 BIN(2),
+                    2 ICRES1 CHAR(4),
+                    2 ICSBP1 BIN(2),
+                    2 ICSBS1 BIN(2),
+                    2 ICSBE1 BIN(2),
+                    2 ICSBI1 BIN(2),
+                  1 IOCB2,                        ! OUTPUT FILE IOCB
+                    2 ICSTA2,
+                    2 ICDTT2 INIT($23),
+                    2 ICDB2 CHAR(6),
+                    2 ICGDW2 CHAR(2) INIT('DK'),
+                    2 ICLUN2 CHAR,
+                    2 ICNAM2 CHAR(8),
+                    2 ICDUM2 DEF ICNAM2,
+                      3 ICXXX2 CHAR(6),
+                      3 ICLSN2 BIN(2),
+                    2 ICSUF2 CHAR(2) INIT('  '),
+                    2 ICEOF2 BIN(2) DEF ICSUF2,
+                    2 ICRIB2 BIN(2),
+                    2 ICFDF2 BIN(2) INIT($1200),
+                    2 ICRES2 CHAR(4),
+                    2 ICSBP2 BIN(2),
+                    2 ICSBS2 BIN(2),
+                    2 ICSBE2 BIN(2),
+                    2 ICSBI2 BIN(2)
+              DECLARE
+                  CR CONST($D),           ! CARRIAGE RETURN
+                  ERRST,                  ! PROCEDURE ERROR STATUS
+                  CBUFP BIN(2) DEF $FE,   ! COMMAND LINE POINTER
+                  ENDUS BIN(2) DEF $108,  ! LAST BYTE USER PROGRAM
+                  TCH CHAR,               ! TERMINATING CHAR OF SCAN
+                  CHR CHAR BASED,         ! FICTITIOUS CHAR
+                  DOFSET DEC(3) INIT(0),  ! BIT OFFSET (DECIMAL)
+                  D(3) CHAR DEF DOFSET,   ! BIT OFFSET (CHAR)
+                  OFFSET,                 ! BIT OFFSET (BINARY)
+                  
+                  I,                      ! LOOP COUNTER
+                  I2 BIN(2),              ! LOOP COUNTER
+       
+                  NBYTES BIN(2),          ! NO.BYTES AVAILABLE MEMORY
+                  NSECTR BIN(2),          ! NO.SECTORS AVAIL MEM
+                  OSECTR BIN(2),          ! NO.OUTPUT SECTORS AVAIL MEM
+                  ISECTR BIN(2),          ! NO.INPUT SECTORS AVAIL MEM
+       
+                  NBITW,                  ! NO.BITS PER MACE WORD
+                  NBYTW,                  ! NO.BYTES PER MACE WORD
+
+                                          ! RIB INFORMATION
+                  RIBLB,                  ! NO.BYTES IN LAST SECTOR
+                  RIBSL BIN(2),           ! NO.SECTORS
+                  RIBLA BIN(2),           ! STARTING LOAD ADDRESS
+                  RIBSA BIN(2),           ! STARTING EXECUTION ADDRESS
+       
+                  IN BIN(2),              ! INPUT BUFFER POINTER
+                  OUT BIN(2),             ! OUTPUT BUFFER POINTER
+                  B1 BASED,               ! FICTITIOUS BIN(1)
+                  B2 BIN(2) BASED         ! FICTITIOUS BIN(2)
+       
+/*      GET FIRST FILE NAME  */
+        
+              CBUF = CBUFP
+              STDFNM = ADDR(ICLUN1)
+              CALL PFNAM<,,ADDR(FILEP)> GIVING<TCH,ERRST>
+              IF ERRST NE 0 THEN CALL ERPROC<1>
+              IF ICLUN1 LT '0' OR ICLUN1 GT '3' THEN CALL ERPROC<2>
+       
+/*     GET SECOND FILE NAME  */
+       
+              ICLUN2 = ICLUN1
+              ICNAM2 = ICNAM1
+              IF TCH NE ';' AND TCH NE CR
+                  THEN DO
+                      STDFNM = ADDR(ICLUN2)
+                      CALL PFNAM<,,ADDR(FILEP)> GIVING<TCH,ERRST>
+                      ERRST = ERRST IAND $7F
+                      IF ERRST NE 0 THEN CALL ERPROC<1>
+                      IF ICLUN2 LT '0' OR ICLUN2 GT '3'
+                          THEN CALL ERPROC<2>
+                      END
+       
+/*     GET BIT OFFSET   */
+       
+              IF TCH NE CR
+                  THEN DO
+                      CBUFP = CBUF
+                      DO WHILE CBUFP->CHR NE ';'
+                          CBUFP = CBUFP + 1
+                          IF CBUFP->CHR EQ CR THEN GOTO L10
+                          END
+                      DO WHILE CBUFP->CHR LT '1' OR CBUFP->CHR GT '9'
+                          CBUFP = CBUFP + 1
+                          IF CBUFP->CHR EQ CR THEN GOTO L10
+                          END
+                      DO I = 1 TO 3 WHILE CBUFP->CHR GE '0' AND
+                                            CBUFP->CHR LE '9'
+                          D(1) = D(2)
+                          D(2) = D(3)
+                          D(3) = CBUFP->CHR
+                          CBUFP = CBUFP + 1
+                          END
+                      END
+L10:      IF DOFSET GT 104 THEN CALL ERPROC<3>
+              OFFSET = DOFSET
+              IF (OFFSET IAND $7) NE 0 THEN CALL ERPROC<3>
+              OFFSET = OFFSET/8
+       
+/*      CREATE DEFAULT OUTPUT SUFFIX */
+       
+              IF ICSUF2 EQ '  '
+                  THEN DO
+                      ICSUF2 = 'A1'
+                      CBUFP = ADDR(ICSUF2) + 1
+                      CBUFP->B1 = CBUFP->B1 + OFFSET
+                      IF OFFSET GT 8
+                          THEN CBUFP->B1 = CBUFP->B1 + 7
+                      END
+       
+/*      ALLOCATE USER MEMORY  */
+        
+              ICSBS1 = ENDUS + 1
+              CALL ALUSM<,2> GIVING<,ERRST,NBYTES>
+              IF ERRST NE 0 THEN CALL ERPROC<4>
+              NSECTR = NBYTES/128
+              IF NSECTR LT 2 THEN CALL ERPROC<5>
+       
+/*      OPEN INPUT FILE  */
+       
+              ICSBE1 = ICSBS1 + 255
+              CALL RESRV<,,ADDR(IOCB1)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB1)>
+              CALL OPEN<,,ADDR(IOCB1)> GIVING<,ERRST>
+
+
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB1)>
+              IF (ICFDF1 IAND $700) NE $200 THEN CALL ERPROC<6>
+       
+/*      GET RIB INFO  */
+       
+              ICLSN1 = $FFFF
+              CALL GETLS<,,ADDR(IOCB1)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB1)>
+              IN = ICSBS1 + 117
+              RIBLB = IN->B1
+              IN = IN + 1
+              RIBSL = IN->B2
+              IN = IN + 2
+              RIBLA = IN->B2
+              IN = IN + 2
+              RIBSA = IN->B2
+              IF RIBLB EQ 0 OR RIBLB GT 128 THEN CALL ERPROC<7>
+              IF RIBSL LT 2 THEN CALL ERPROC<7>
+       
+/*      GET #BITS/WORD  */
+       
+              IN = ICSBS1 + 128                  
+              NBITW = IN->B1
+              IF NBITW LT 4 OR NBITW GT 112 THEN CALL ERPROC<8>
+              NBYTW = (NBITW + 7)/8
+              IF NBYTW LE OFFSET THEN CALL ERPROC<9>
+       
+/*      CALCULATE SIZE OF OUTPUT FILE AND BUFFERS  */
+       
+              OSECTR = NSECTR/(NBYTW+1)
+              IF OSECTR LT 1 THEN OSECTR = 1
+              ISECTR = NSECTR - OSECTR
+              ICSBE1 = ICSBS1 + 128*ISECTR - 1
+              ICSBS2 = ICSBE1 + 1
+              ICSBE2 = ICSBS2 + 128*OSECTR - 1
+              ICSBP2 = (RIBSL - 1)/NBYTW + 2
+       
+/*      CREATE OUTPUT FILE  */
+       
+              CALL DIRSM<,2,ADDR(ICLUN2)> GIVING<,ERRST>
+              IF ERRST EQ 0 THEN CALL ERPROC<10>
+              CALL RESRV<,,ADDR(IOCB2)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB2)>
+              CALL OPEN<,,ADDR(IOCB2)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB2)>
+       
+/*      COPY EVERY NTH BYTE FROM THE INPUT BUF TO THE OUTPUT BUF  */
+       
+              IN = ICSBS1 + OFFSET
+              OUT = ICSBS2 - 1
+              DO WHILE ICLSN1 LE ICEOF1
+                  CALL GETLS<,,ADDR(IOCB1)> GIVING<,ERRST>
+                  IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB1)>
+                  IF ICLSN1 GT ICEOF1 THEN ICSBI1 = ICSBI1 - 128 + RIBLB
+                  DO WHILE IN LE ICSBI1
+                      OUT = OUT + 1
+                      OUT->B1 = IN->B1
+                      IF OUT EQ ICSBE2
+                          THEN DO
+                              CALL PUTLS<,,ADDR(IOCB2)> GIVING<,ERRST>
+                              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB2)>
+                              OU           OUT = OUT - ICSBS2 + 1
+                      RIBLB = OUT IAND $7F
+                      IF RIBLB EQ 0
+                          THEN RIBLB = 128
+                          ELSE DO
+                              ICSBI2 = ICSBI2 + 128 - RIBLB
+                              I = RIBLB IAND $7
+                              IF I NE 0 THEN RIBLB = RIBLB + 8 - I
+                              OUT = OUT + RIBSL = ICLSN2
+              ICSBE2 = ICSBS2 + 127
+              ICLSN2 = $FFFF
+              CALL GETLS<,,ADDR(IOCB2)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB2)>
+              OUT = ICSBS2 + 117
+              OUT->B1 = RIBLB
+              OUT = OUT + 1
+              OUT->B2 = RIBSL
+              OUT = OUT + 2
+              OUT->B2 = RIBLA
+              OUT = OUT + 2
+              OUT->B2 = RIBSA
+              ICLSN2 = $FFFF
+              CALL PUTLS<,,ADDR(IOCB2)> GIVING<,ERRST>
+              IF ERRST NE 0 THEN CALL MDERR<,0,ADDR(IOCB2)>
+       
+/*     CLOSE FILES */
+       
+              CALL CLOSE<,,ADDR(IOCB1)>
+              CALL CLOSE<,,ADDR(IOCB2)>
+              CALL RELES<,,ADDR(IOCB1)>
+              CALL RELES<,,ADDR(IOCB2)>
+              CALL MDOS
+              END
+       
+RESRV:  PROC
+$            SWI
+$            FCB $00
+              RETURN
+              END
+       
+RELES:  PROC
+$            SWI
+$            FCB $01
+              RETURN
+              END
+       
+OPEN:    PROC
+$            SWI
+$            FCB $02
+              RETURN
+              END
+       
+CLOSE:  PROC
+$            SWI
+$            FCB $03
+              RETURN
+              END
+       
+GETLS:  PROC
+$            SWI
+$            FCB $07
+              RETURN
+              END
+       
+PUTLS:  PROC
+$            SWI
+$            FCB $08
+              RETURN
+              END
+       
+DSPLX:  PROC
+$            SWI
+$            FCB $0B
+$            SWI
+$            FCB $1A
+              END
+       
+MDOS:    PROC
+$            SWI
+$            FCB $1A
+              END
+       
+DIRSM:  PROC
+$            SWI
+$            FCB $1C
+              RETURN
+              END
+       
+PFNAM:  PROC
+$            SWI
+$            FCB  $1D
+              RETURN
+              END
+       
+ALUSM:  PROC
+$            SWI
+$            FCB $1E
+              RETURN
+              END
+       
+MDERR:  PROC
+$            SWI
+$            FCB $20
+$            SWI
+$            FCB $1A
+              END
+       
+ERPROC:PROC<ERNO>
+              DECLARE ERNO,
+                      1 EMESS0,     
+                        2 EM0A CHAR INIT($D),
+                        2 EM0B CHAR(19) INIT('** 02 NAME REQUIRED'),
+                        2 EM0C CHAR INIT($4),
+                      1 EMESS1,
+                        2 EM1A CHAR INIT($D),
+                        2 EM1B CHAR(23) INIT('** 25 INVALID FILE NAME'),
+                        2 EM1C CHAR INIT($4),
+                      1 EMESS2,
+                        2 EM2A CHAR INIT($D),
+                        2 EM2B CHAR(30) INIT('** 29 INVALID LOGICAL UNIT NUM'),
+                        2 EM2C CHAR(3)  INIT('BER'),
+                        2 EM2D CHAR INIT($4),
+                      1 EMESS3,
+                        2 EM3A CHAR INIT($D),
+                        2 EM3B CHAR(24) INIT('**    INVALID BIT OFFSET'),
+                        2 EM3C CHAR INIT($4),
+                      1 EMESS4,
+                        2 EM4A CHAR INIT($D),
+                        2 EM4B CHAR(29) INIT('**    MEMORY ALLOCATION FAULT'),
+                        2 EM4C CHAR INIT($4),
+                      1 EMESS5,
+                        2 EM5A CHAR INIT($D),
+                        2 EM5B CHAR(25) INIT('** 53 INSUFFICIENT MEMORY'),
+                        2 EM5C CHAR INIT($4),
+                      1 EMESS6,
+                        2 EM6A CHAR INIT($D),
+                        2 EM6B CHAR(23) INIT('** 14 INVALID FILE TYPE'),
+                        2 EM6C CHAR INIT($4),
+                      1 EMESS7,
+                        2 EM7A CHAR INIT($D),
+                        2 EM7B CHAR(30) INIT('**    INVALID LOAD INFORMATION'),
+                        2 EM7C CHAR INIT($4),
+                      1 EMESS8,
+                        2 EM8A CHAR INIT($D),
+                        2 EM8B CHAR(29) INIT('**    INVALID NO.OF BITS/WORD'),
+                        2 EM8C CHAR INIT($4),
+                      1 EMESS9,
+                        2 EM9A CHAR INIT($D),
+                        2 EM9B CHAR(25) INIT('**    OFFSET OUT OF RANGE'),
+                        2 EM9C CHAR INIT($4),
+                      1 EMES10,
+                        2 EM10A CHAR INIT($D),
+                        2 EM10B CHAR(25) INIT('** 06 DUPLICATE FILE NAME'),
+                        2 EM10C CHAR INIT($4)
+              GOTO (E1,E2,E3,E4,E5,E6,E7,E8,E9,E10), ERNO
+E1:        IF (ERRST IAND $80) NE 0
+                  THEN CALL DSPLX<,,ADDR(EMESS0)>
+                  ELSE CALL DSPLX<,,ADDR(EMESS1)>
+E2:        CALL DSPLX<,,ADDR(EMESS2)>
+E3:        CALL DSPLX<,,ADDR(EMESS3)>
+E4:        CALL DSPLX<,,ADDR(EMESS4)>
+E5:        CALL DSPLX<,,ADDR(EMESS5)>
+E6:        CALL DSPLX<,,ADDR(EMESS6)>
+E7:        CALL DSPLX<,,ADDR(EMESS7)>
+E8:        CALL DSPLX<,,ADDR(EMESS8)>
+E9:        CALL DSPLX<,,ADDR(EMESS9)>
+E10:      CALL DSPLX<,,ADDR(EMES10)>
+              END
+
+
+

@@ -1,0 +1,61 @@
+
+
+
+       NAM DIV16
+*      REVISION 1
+*      16 BIT UNSIGNED DIVIDE (16 BIT RESULT)
+*      A,B DIVIDED BY (X),(X+1)
+*      RESULT IN A,B (X),(X+1) UNCHANGED
+DIV16  PSHB  DIVIDEND TO STACK
+       PSHA
+       LDAA X
+       LDAB 1,X
+       PSHB  DIVISOR TO STACK
+       PSHA
+       DES  LEAVE ROOOM FOR COUNT
+       TSX  (X) POINTER TO STACKED DATA
+       LDAA #1
+       TST 1,X
+       BMI DIV153
+DIV151 INCA
+       ASL 2,X
+       ROL 1,X
+       BMI DIV153
+       CMPA #17
+       BNE DIV151
+DIV153 STAA 0,X SAVE COUNT
+       LDAA 3,X
+       LDAB 4,X
+       CLR 3,X
+       CLR 4,X
+*      STACK LOOKS LIKE
+*      +0 COUNT
+*      +1 MS BYTE OF DIVISOR
+*      +2 LS BYTE
+*      +3 MS BYTE OF DIVIDEND
+*      +4 LS BYTE
+*      +5 MS BYTE RETURN ADDRESS
+*      +6 LS BYTE
+DIV163 SUBB 2,X
+       SBCA 1,X
+       BCC DIV165 DIVISOR STILL OK
+       ADDB 2,X DIVISOR TOO LARGE
+       ADCA 1,X RESTORE
+       CLC
+       BRA DIV167
+DIV165 SEC
+DIV167 ROL 4,X
+       ROL 3,X
+       LSR 1,X ADJUST DIVISOR
+       ROR 2,X
+       DEC 0,X
+       BNE DIV163
+*      CLEAN UP STACK
+       INS
+       INS
+       INS
+       PULA
+       PULB
+       RTS
+       END
+

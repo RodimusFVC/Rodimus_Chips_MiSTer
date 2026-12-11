@@ -1,0 +1,294 @@
+
+
+
+*      REV. 1.0 BY MOTOROLA MICROSYSTEMS APRIL 1977
+       OPT NOG
+HMSG   FCC /HANGMAN!/
+GCNT   FCB 0 GUESS COUNTER
+REG1   FCB 0 REGISTER 1
+REG2   FCB 0 REGISTER 2
+DCNT   FCB 0 DASH COUNTER
+WPTR   FDB 0 WORD POINTER
+WBUF   RMB 8 WORD BUFFER
+GBUF   FCB $2D
+       FCB $2D,$2D,$2D,$2D,$2D,$2D,$2D GUESS BUFFER
+STOREX RMB 2 STOREX
+LETTER RMB 1 LETTER
+SW1    FDB 0 SW1
+SW2    FDB 0 SW2
+SW3    FDB 0 SW3
+PRINT  EQU $E07E
+GET    EQU $E1AC
+STOP   EQU $E0E3
+SWITCH LDAB SW1 SWITCH TWO BLOCKS
+       STAB SW1+4
+       LDAB SW1+1
+       STAB SW1+5
+       LDAB SW1+2
+       STAB SW1
+       LDAB SW1+3
+       STAB SW1+1
+       LDAB SW1+4
+       STAB SW1+2
+       LDAB SW1+5
+       STAB SW1+3
+        RTS
+DOMSG  FCC /DO YOU WANT A NEW WORD?/
+TMSG   FCC /THANKS FOR PLAYING!/
+GMSG   FCC /GUESS A LETTER:/
+IMSG   FCC /INCORRECT GUESS!/
+GOMSG  FCC /GOOD. YOU NOW HAVE:/
+CMSG   FCC /CONGRATULATIONS!/
+START  LDAA #1
+       STAA GCNT GUESSES COUNTER
+       LDX WTAB
+       STX WPTR
+NUGAME LDX #DOMSG DO" MSG
+       JSR PRINT
+REPLY  JSR GET REPLY
+       CMPA #'N
+       BEQ THANKS
+       CMPA #'Y
+       BNE REPLY
+       JSR CHANGE
+       BRA GUESS
+THANKS LDX #TMSG "THANKS" MSG
+       JSR PRINT
+       JMP STOP
+GUESS  LDX #GMSG "GUESS" MSG
+       JSR PRINT
+       JSR GET REPLY
+       STAA LETTER
+       CLRB
+       LDX #WBUF WORD BUFFER
+CMPARE CMPA 0,X
+       BNE MATCH
+       INCB 8,X
+       STAA 8,X GUESS BUFFER
+MATCH  INX
+       LDAA 0,X NEXT CHAR
+       CMPA #0
+       BEQ FINAL
+       CPX #GBUF LAST WORD BFR
+       BEQ FINAL
+       LDAA LETTER
+       BRA CMPARE
+FINAL  CMPB #0
+       BEQ WRONG
+       LDX #GOMSG "GOOD" MSG
+       JSR PRINT
+       CLRA
+       STAA DCNT ZERO DASH COUNTER 
+       LDX #WBUF WORD BFR
+READGB LDAA 8,X GUESS BFR
+       CMPA #$2D
+       BNE PRNTGB
+       LDAB DASHES COUNTER
+       INCB
+       STAB DASHES CTR
+PRNTGB LDAA 8,X GUESS BFR
+       JSR PRINT
+       INX
+       LDAA 0,X WORD BFR
+       CMPA #0
+       BEQ ENDTWO
+       CPX #GBUF FOR LAST WRD BFR
+       BEQ ENDTWO
+       BRA READGB
+ENDTWO LDX #DCNT DASH CTR
+       LDAB 0,X
+       BNE GUESS
+       LDX #CMSG "CONGRAT" MSG
+       JSR PRINT
+WAIT   LDX #$FFFF
+WAIT1  DEX
+       BNE WAIT1
+       JMP NUGAME
+WRONG  LDX #IMSG "INCORRECT" MSG
+       JSR PRINT
+       LDAB GCNT
+       INCB
+       STAB GCNT
+       STAB REG1 REGISTER 1
+       LDAA #8
+       SBA
+       STAA REG2 REGISTER 2
+PRNTHM LDX #HMSG HANGMAN
+       STX STOREX
+PRTAGN LDX STOREX
+       LDAA 0,X
+       JSR PRINT
+       INX
+       STX STOREX
+       LDAB REG1
+       DECB
+       STAB REG1
+       BNE PRTAGN 
+       LDAB REG2 REGISTER 2
+       BNE DASHES
+       JMP NUGAME
+DASHES LDAA #$2D
+       JSR PRINT
+       LDAB REG2
+       DECB
+       STAB REG2
+       BNE DASHES
+       JMP GUESS
+CHANGE LDX #GBUF GUESS BUFR
+       LDAB #08
+       LDAA #$2D
+DASHFL STAA 0,X
+       INX
+       DECB
+       BNE DASHFL
+ZEROES LDX #WBUF WORD BFR
+       LDAB #8
+       CLRA
+ZERO2  STAA 0,X
+       INX
+       DECB
+       BNE ZERO2
+       LDX #WPTR WORD POINTER
+       LDAA 0,X WORD TABLE
+       BNE AHEAD
+       LDX #WTAB WORD TBL FIRST ADDR
+       STX WPTR WORD POINTER
+AHEAD  STX SW1
+       LDX #WBUF WORD BFR
+       STX SW2
+LOAD   LDX SW1
+LOAD2  LDAA 0,X
+       BEQ NXWORD
+       JSR SWITCH
+       LDX SW1
+       STAA 0,X
+       INX
+       STX SW1
+       JSR SWITCH
+       LDX SW1
+       INX
+       STX SW1
+       BRA LOAD2
+NXWORD INX
+       STX WPTR WORD PTR
+RANDOM LDX GCNT GUESS COUNTER
+       LDAA 0,X
+       DECA
+       STAA 0,X
+       BNE ZEROES
+       RTS GUESS
+WTAB   EQU *
+       FCC /HELLO/
+       FCB 0
+       FCC /FORENOON/
+       FCB 0
+       FCC /ROULETTE/
+       FCB 0
+       FCC /MISHMASH/
+       FCB 0
+       FCC /BUREAU/
+       FCB 0
+       FCC /ARRIVE/
+       FCB 0
+       FCC /FRINGE/
+       FCB 0
+       FCC /PONTOON/
+       FCB 0
+       FCC /BANANA/
+       FCB 0
+       FCC /KUMQUAT/
+       FCB 0
+       FCC /DROWSE/
+       FCB 0
+       FCC /SUBSONIC/
+       FCB 0
+       FCC /ZOOM/
+       FCB 0
+       FCC /TATTOO/
+       FCB 0
+       FCC /QUIZ/
+       FCB 0
+       FCC /GUERILLA/
+       FCB 0
+       FCC /CASCADE/
+       FCB 0 
+       FCC /PROTOCOL/
+       FCB 0
+       FCC /EXCEPT/
+       FCB 0
+       FCC /IMPART/
+       FCB 0
+       FCC /LEGION/
+       FCB 0
+       FCC /NIBBLE/
+       FCB 0
+       FCC /UNIVERSE/
+       FCB 0
+       FCC /XENON/
+       FCB 0
+       FCC /JELLY/
+       FCB 0
+       FCC /VARIABLE/
+       FCB 0
+       FCC /OPPOSITE/
+       FCB 0
+       FCC /ENRAGE/
+       FCB 0
+       FCC /WEB/
+       FCB 0
+       FCC /REGRET/
+       FCB 0
+       FCC /HOLLOW/
+       FCB 0
+       FCC /MIDST/
+       FCB 0
+       FCC /COYOTE/
+       FCB 0
+       FCC /LYRE/
+       FCB 0
+       FCC /AARDVARK/
+       FCB 0
+       FCC /SAND/
+       FCB 0
+       FCC /PAUSE/
+       FCB 0
+       FCC /ICEBERG/
+       FCB 0
+       FCC /FASTEN/
+       FCB 0
+       FCC /BEETLE/
+       FCB 0
+       FCC /KETTLE/
+       FCB 0
+       FCC /DAUGHTER/
+       FCB 0
+       FCC /ZIP/
+       FCB 0
+       FCC /TREMOR/
+       FCB 0
+       FCC /GERANIUM/
+       FCB 0
+       FCC /CLUB/
+       FCB 0
+       FCC /ECONOMY/
+       FCB 0
+       FCC /ALPHA/
+       FCB 0
+       FCC /JACKAL/
+       FCB 0
+       FCC /NYMPH/
+       FCB 0
+       FCC /OCEAN/
+       FCB 0
+       FCC /QUACK/
+       FCB 0
+       FCC /PYGMY/
+       FCB 0
+       FCC /DYE/
+       FCB 0
+       FCC /LAVENDER/
+       FCB 0
+       FCC /SLY/
+       FCB 0 END OF TABLE
+       END
+

@@ -55,6 +55,7 @@ Game check (Qix core, `verilator/sn76489_ab/`): 38 s of Slither gameplay, both P
 - Identical: Pac-Man (Van-Van Car, the 2650 games; VARIANT 2; HW 2026-11-06)
 - Identical: SegaG80 (Sindbad Mystery; VARIANT 2; gate PASS 2026-11-05)
 - Identical: Universal (Lady Bug / Mr. Do! / Space Raider VARIANT 0, Mr. Do's Castle family VARIANT 1; HW 2026-11-06)
+- Identical: SegaSystem1-2 (two SN76489A, VARIANT 1, replaced jt89; standards pass 2026-12-01, HW OK 2026-12-01)
 
 ## License
 

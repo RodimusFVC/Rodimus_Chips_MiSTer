@@ -4,6 +4,35 @@ Our own synthesizable SystemVerilog 680x0 core for the MiSTer fleet (Cyclone V, 
 68000, 68008 / 68008FN, 68EC000, 68010, 68020 and 68EC020, selected by parameter `CPU`. Microcoded (microcode and
 decode tables in M10K), separate bus interface unit, one clock with `cen_p` / `cen_n` phase enables.
 
+**Board wiring rule: external reset = `RESET_n` AND `HALT_n` low together** on the 68000 / 68008 / 68EC000 / 68010
+builds (68020 / 68EC020: RESET alone), as on the real chips (`rtl/m68ksv.sv` `rst_q`). RESET alone is ignored as an
+input (it is what the RESET instruction drives), so a board that leaves HALT high never resets the CPU: user mode,
+first privileged instruction traps. Drive `halt_n = ~reset` (and both low in any pool idle value); keep
+`cen_p` / `cen_n` running during reset. Vault: [[68000 external reset needs HALT too]].
+
+**FD1094 execution events (2026-11-26, owner "Option A")** - four new outputs for an FD1094 decrypt stage
+(`Rodimus_Chips_MiSTer/fd1094`); leave them open when unused (existing instantiations compile unchanged):
+
+| Output | Meaning |
+|---|---|
+| `ev_cmp` | one-clk strobe: CMPI.L #imm,Dn executed |
+| `cmp_reg[2:0]` | n of Dn, valid with `ev_cmp` |
+| `cmp_imm[31:0]` | the 32-bit immediate, valid with `ev_cmp` |
+| `ev_rte` | one-clk strobe: RTE executed (supervisor) |
+
+- **Exactly once per executed instruction.** Never for an opcode that is prefetched and discarded (taken branch) or
+  preempted at the boundary by an interrupt, trace, privilege violation or address error; never during reset.
+- **Position = MAME's callback points, in bus-cycle terms.** `ev_cmp` comes after the read of the immediate's low word
+  and before the next read (the next opcode fetch); `ev_rte` at the start of RTE, before its stack reads. Each strobe is
+  one clk after the e0 that starts that next bus cycle (S0), so it is visible at least one clk before that cycle's
+  address: an FD1094 stage that applies an event to the accesses presented after it decrypts exactly what MAME
+  decrypts with the new state.
+- **Proof.** Read off the micro-sequencer, no microcode change (ROMs byte-identical); clock-exact A/B against the
+  build before it on all seven configurations x both `RES` (every output, every clock); event test `verify/tb/fdev.cpp`
+  against MAME's m68000 / m68008 cmpild / rte callbacks: 0 mismatches; 9 / 9 mutants caught. 68010 / 68020: the same
+  rule on their own ROMs, not checked against a reference (MAME's Musashi has no FD1094 callbacks). Details:
+  `DESIGN.md` 11, `REPORT.md` "FD1094 execution events".
+
 **Where the control storage goes: parameter `RES`** (checkpoint 6; the same CPU clock for clock either way):
 - `RES = 0` (default), BRAM-heavy: one wide microcode ROM and the decode tables in M10K, fewest ALMs. CPU M10K: 16
   (68000 family), 24 (68010), 30 (68020 / 68EC020).
@@ -38,7 +67,8 @@ the "Handover (checkpoint 5)" section at the end of `REPORT.md`; `DESIGN.md` des
 | `rtl/m68ksv_upkg.sv`, `m68ksv_urom.sv`, `m68ksv_drom.sv` | generated: microword layout, microcode ROM (`RES = 1`: the two-level control store `m68ksv_ucs*` too), decode ROMs (and their logic variants) |
 | `rtl/gen/m68ksv_ucode.py` | microcode + decode-table source and generator (run it after editing; `verify/build.sh` does) |
 | `rtl/m68ksv_all.sv` | everything above in one file, for Quartus (`verify/tools/mkall.sh`) |
-| `rtl/m68ksv_fleet.sv`, `fleet_types.svh` | wrapper on the proposed master bus type `m68k_i_t` / `m68k_o_t` |
+| `rtl/m68ksv_fleet.sv` | wrapper on the fleet master bus type `chip_pool_pkg::m68k_i_t` / `m68k_o_t` (merged into the master 2026-11-22; `fleet_types.svh` retired) |
+| `verify/` (2026-11-26) | `tb/fdev.cpp` FD1094 event test vs MAME (`fdev_build.sh`, mutants `tools/fdev_mutants.py`), `tb/abeq.cpp` + `tb/abeq_top.sv` clock-exact A/B of two trees (`abeq_build.sh`), `tools/lint.sh` (every configuration), `tools/gates.sh` (every gate that runs without the suite / fx68k), `tools/mkpool.py` (stand-in instruction pool when the suite is missing) |
 | `verify/` | Verilator harnesses: `tb/harte.cpp` suite runner (`build.sh`, `run_all.sh`, `run_family.sh`), `tb/lockstep.cpp` fx68k lockstep, `tb/mame8.cpp` MAME m68008 lockstep, `tb/mus010.cpp` / `tb/mus020.cpp` Musashi lockstep, `tb/rerun010.cpp` / `tb/rerun020.cpp` / `tb/loop010.cpp` directed 68010 / 68020 exception tests, `tb/dsz020.cpp` / `cache020.cpp` / `rmc020.cpp` / `cop020.cpp` / `tim020.cpp` directed 68020 bus / timing tests (`dsz020_build.sh`), `tb/amiga020.cpp` 68020 behaviour against the Amiberry / WinUAE results (`amiga020_build.sh`; `amiga020/` the Amiga test program), `tools/` (suite converter, exclusions, mkall, yosys estimate, `depth.py` path depth), `suite_exclusions.txt` |
 | `syn/quartus/` | Quartus 17 size / timing test project (the user compiles it; `timing_paths.tcl` lists the worst paths) |
 

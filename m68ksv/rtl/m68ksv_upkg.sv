@@ -474,6 +474,7 @@ localparam logic [10:0] UA_LA = 11'd56, UA_LF = 11'd57;
 localparam logic [10:0] UA_VECJMP_G0 = 11'd26;
 localparam logic [10:0] UA_SKIP = 11'd2047;
 localparam logic [10:0] UA_BCC_S = 11'd465, UA_BCC_W = 11'd469, UA_BSR_S = 11'd479, UA_BSR_W = 11'd486;
+localparam logic [10:0] UE0_CMPL = 11'd82, UE0_RTE = 11'd376;   // FD1094 events, 68000-family ROM
 localparam logic [3:0] K_NONE = 4'd0;
 localparam logic [3:0] K_RD = 4'd1;
 localparam logic [3:0] K_ADDR = 4'd2;
@@ -545,6 +546,7 @@ localparam logic [7:0] UM000_CA = 8'h5f;
 localparam int UW10 = 110;
 localparam logic [10:0] U10_TASM_NPF = 11'd855;
 localparam logic [10:0] U10_DBL1 = 11'd1424;
+localparam logic [10:0] UE10_CMPL = 11'd82, UE10_RTE = 11'd1152;   // FD1094 events (2026-11-26)
 // codes occurring in the 68010 ROM set (bit c = code c; m68ksv_eu UM_*)
 localparam logic [15:0] UM010_SQ = 16'h71f;
 localparam logic [31:0] UM010_CD = 32'h3ff9dbff;
@@ -562,6 +564,7 @@ localparam logic [10:0] U20_TASM_NPF = 11'd855;
 localparam logic [10:0] U20_BCC_L = 11'd1470;
 localparam logic [10:0] U20_BSR_L = 11'd1480;
 localparam logic [10:0] U20_EXC_LF = 11'd57;
+localparam logic [10:0] UE20_CMPL = 11'd82, UE20_RTE = 11'd1697;   // FD1094 events (2026-11-26)
 localparam logic [7:0] CLS20_ILL = 8'd0, CLS20_BCC = 8'd106, CLS20_BSR = 8'd107, CLS20_TRAPCC = 8'd216;
 // codes occurring in the 68020 ROM set (bit c = code c; m68ksv_eu UM_*)
 localparam logic [15:0] UM020_SQ = 16'h77f;

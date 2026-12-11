@@ -272,6 +272,35 @@ public:
         return start_icount - this->m_icount;
     }
     int state_id() override { return this->m_inst_state; }
+    // 2026-11-26 (FD1094 event test): see mame_model.h
+    void hook_events() override {
+        this->m_cmpild_instr_callback.f = [this](offs_t r, u32 d) {
+            mame_event e; e.kind = 1; e.idx = (int)log.size(); e.time = start_icount - this->m_icount; e.reg = (int)r; e.imm = d;
+            ev.push_back(e);
+        };
+        this->m_rte_instr_callback.f = [this](int) {
+            mame_event e; e.kind = 2; e.idx = (int)log.size(); e.time = start_icount - this->m_icount;
+            ev.push_back(e);
+        };
+    }
+    int step1() override {
+        start_icount = 1000000000;
+        this->m_icount = start_icount;
+        if (this->m_inst_state >= BASE::S_first_instruction) { this->m_ipc = this->m_pc - 2; this->m_irdi = this->m_ird; }
+        if (this->m_inst_state == BASE::S_DOUBLE_FAULT) { halted = true; return 0; }
+        (this->*(this->m_handlers_f[this->m_inst_state]))();
+        if (this->m_post_run) this->do_post_run();
+        return start_icount - this->m_icount;
+    }
+    void force_interrupt(int level) override {
+        this->m_next_state = (level << 24) | BASE::S_INTERRUPT;
+        this->m_inst_state = BASE::S_INTERRUPT;
+    }
+    int int_level_due() override { return this->m_inst_state == BASE::S_INTERRUPT ? int(this->m_next_state >> 24) : -1; }
+    bool aborted() override {
+        int s = this->m_inst_state;
+        return s == BASE::S_BUS_ERROR || s == BASE::S_ADDRESS_ERROR || s == BASE::S_PRIVILEDGE || s == BASE::S_DOUBLE_FAULT;
+    }
     int start_icount = 0;
 };
 

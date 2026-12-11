@@ -17,7 +17,7 @@ Imported 2026-10-29 from `Williams` (`rtl/sound/`).
 
 ## Fleet copies
 
-- Identical: Williams
+- Identical: Williams, IremM52 (2026-12-04, Oli-Boo-Chu board)
 - Different: -
 
 ## License

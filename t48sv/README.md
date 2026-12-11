@@ -9,6 +9,8 @@ Konami82, SegaG80) and **B** = the 2023+ release (DECOCassette's UPI-41, with it
   `t48sv_t8039_notri_extrom`, `t48sv_t48_core`, `t48sv_upi41_core`, `t48sv_t21_core`, `t48sv_t22_core`, the
   `system/` tops, and the `t8243` set.
 - `rtl/t48sv_mcs48_pool.sv`: wrapper on the fleet's `chip_pool_pkg` `mcs48_i_t` / `mcs48_o_t` (needs that package).
+  Drives every `mcs48_o_t` field, `prog_n` (the PROG pin, the 8243 strobe) included; md5 0e70911e (2026-11-26:
+  `prog_n` added, everything else unchanged, see REPORT §7.8).
 - `rtl/t48sv_lint.vlt`: Verilator waivers. `verify/`: lockstep against GHDL netlists of both lineages, timing
   sweeps, the T48 verification suite, 8243 and MAME comparisons, yosys area. `REPORT.md`: results.
 
@@ -22,6 +24,6 @@ Quartus 17 fix (2026-10-29, after the first fleet compile failed with 10170): th
 
 Open: which lineage new MCS-48 tops should default to (REPORT §4.2: A and B differ in RET address timing and INT
 sampling).
-Hardware-verified (2026-10-29): Nintendo (8039, four sound boards), SegaG80 (two 8035s).
+Hardware-verified (2026-10-29): Nintendo (8039, four sound boards), SegaG80 (two 8035s). Also in IremM52 (2026-12-04, M63 board, via `t48sv_mcs48_pool`; Wily Tower played on HW).
 
 License: T48's BSD-style terms (Arnim Laeuger) plus Rodimus. See `LICENSE`.

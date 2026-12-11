@@ -1,0 +1,451 @@
+       TTL 2516 EPROM PROGRAMMER FOR MEX68PP1 --- V 1.00 --
+*
+*
+*
+*         ****************************************
+*         *                                      *
+*         *        P  R  O  M       1 6          *
+*         *                                      *
+*         ****************************************
+*
+*
+*      WRITTEN FOR UPGRADING THE MEX68PP1 PROM PROGRAMMER
+*      MODULE IN ORDER TO PROGRAM SINGLE VOLTAGE EPROM
+*      MEMORIES TYPE MOTOROLA TMS2516 OR INTEL 2716
+*
+*
+*
+*      PROGRAMMER : EDUARDO A. MARTINEZ
+*      ADDRESS : INSTITUTO NACIONAL DE TECNOLOGIA INDUSTRIAL
+*                CASILLA DE CORREO 157
+*                SUCURSAL SAN MARTIN
+*                PROVINCIA DE BUENOS AIRES
+*                REPUBLICA ARGENTINA
+*
+***********************************************************
+*
+*
+*      HARDWARE MODIFICATIONS : AS PER INCLUDED DRAWING
+*
+*
+*      USER'S INSTRUCTIONS:
+*
+*
+*      1) ASSEMBLY THIS SOURCE PROGRAM, RESULTING A FILE
+*         WHOSE NAME IS 'PROM16.LX'
+*
+*      2) GENERATE A 'PROM.LO' FILE USING 'EXBIN'
+*
+*
+*      3) RENAME THAT FILE TO 'PROM16.CM'
+*
+*      4) LOAD THE OBJECT PROGRAM THAT YOU WANT TO BURN IN
+*         YOUR PROM USING 'LOAD' COMMAND.
+*            WARNING !!! YOU MUST BE SURE THAT YOUR PROGRAM IS LOADED
+*            OVER ADDRESS $2600
+*
+*      5) COME BACK TO MDOS AND LOAD THIS PROGRAM AS A COMMAND
+*
+*      6) YOU ARE NOW UNDER CONTROL OF 'PROM16'. THIS IS AN
+*         INTERACTIVE PROGRAM THAT ANNOUNCES WHICH COMMANDS 
+*         YOU CAN USE. THERE ARE FIVE OF THEM :
+*
+*                1-PROGRAM EPROM
+*                2-TRANSFER FROM EPROM TO RAM MEMORY
+*                3-VERIFY CONTENTS OF EPROM AGAINST RAM MEMORY
+*                4-VERIFY EPROM ERASING (THAT IS, VERIFY
+*                      THAT ALL CONTENTS OF EPROM ARE $FF )
+*                X-GIVE COMPUTER CONTROL TO 'EXBUG'
+*                      ( THIS ONE IS IMPORTANT IN ORDER TO
+*                      VERIFY VISUALLY WHAT YOU HAVE IN RAM
+*                      AND EVENTUALLY MODIFY IT. IF YOU WANT
+*                      TO GO FROM 'MAID' TO 'PROM16' TYPE
+*                      '2000;G' )
+*
+*      7) IN CASES 1,2 AND 3 , YOU MUST NOW ENTER INITIAL AND
+*         FINAL ADRESSES OF THE RAM BLOCK WERE YOUR PROGRAM
+*         RESIDES AND THE INITIAL ADDRESS OF ROM.
+*         IN CASE 4, THE PROGRAM VERIFIES THE WHOLE 2K RANGE
+*         WITHOUT HVING ANY OTHER DATA.
+*
+*      8) IN CASES 1,3 AND 4 , IF THERE ARE DIFFERENCES OR ERRORS,
+*         THESE ARE LISTED ON CONSOLE; YOU CAN STOP THE LISTING
+*         HITING ANY KEY AND ALSO RESTART THE LISTING HITING
+*         ANY KEY.
+*
+***************************************************************
+*
+*
+       ORG $EC08
+ADRHI  RMB 2
+ADRLO  RMB 2
+DTABUS RMB 2
+CTRL   RMB 2
+
+EXBUG  EQU $F000
+INCHNP EQU $F015
+INADDR EQU $F00F
+OUT2HS EQU $F01B
+OUT4HS EQU $F01E
+PCRLF  EQU $F021
+PDATA  EQU $F024
+CR     EQU $D
+LF     EQU $A
+EOT    EQU 4
+SPACE  EQU $20
+WRITE  EQU %00000010
+PULSO  EQU %00000001
+RENGLO EQU 7
+STAT   EQU $FCF4
+DATA   EQU $FCF5
+       ORG $2000
+START  JMP COMIEN
+INRAM  JSR TEXT
+       FCC *START ADDRESS OF RAM: *
+       FCB EOT
+       LDX #RAM
+       JSR INADDR
+       CMPA #CR 
+       BNE INRAM
+       JSR TEXT
+       FCC /STOP  ADDRESS OF RAM: /
+       FCB EOT
+       LDX #RAMSTP
+       JSR INADDR
+       CMPA #CR
+INTER  BNE INRAM
+       JSR RESTA
+       LDX LEN
+       BEQ INRAM
+       JSR TEXT
+       FCC /BLOCK LENGTH = /
+       FCB EOT
+       LDX #LEN
+       JSR OUT4HS
+       JSR PCRLF
+       LDAA LEN
+       CMPA #8
+       BHI ERRLEN
+       BCS INROM
+       LDAA LEN+1
+       BNE ERRLEN
+INROM  BSR TEXT
+       FCC /START ADDRESS OF ROM: /
+       FCB EOT
+       LDX #ROM
+       JSR INADDR
+       CMPA #CR
+       BNE INTER
+*
+OK     JSR PCRLF
+       LDX RAM
+       STX RAM1
+       LDX ROM
+       STX ROM1
+       LDX LEN
+       STX LEN1
+       RTS
+ERRLEN JSR TEXT
+       FCC /BLOCK LENGTH IN EXCESS OF 2K/
+       FCB CR,LF,EOT
+       JMP INRAM
+TEXT   TSX
+       LDX X
+       JSR PDATA
+       INS
+       INS
+       JMP 1,X
+COMIEN LDS #STACK
+       CLR ADRHI+1
+       CLR ADRLO+1
+       CLR DTABUS+1
+       CLR CTRL+1
+*
+       LDX #$FF04
+       STX ADRHI
+       STX ADRLO
+       STX CTRL
+       CLR DTABUS
+       LDAA #4
+       STAA DTABUS+1
+*
+       BSR TEXT
+       FCC /EPROM PROGRAMMER FOR TMS2516/
+       FCC / --- V 1.00/
+       FCB CR,LF
+       FCC /I.N.T.I.--MICROPROCESSORS--/
+       FCC /11 FEB 1980/
+       FCB EOT
+
+       LDAB #14
+       STAB FLG
+       JSR PCRLF
+       DECB
+       BNE *-4 ???????????????????????????????????????????
+
+ASK1   LDAA #RENGLO
+       STAA COUNT
+       JSR PCRLF
+       JSR TEXT
+       FCC /TYPE:/
+       FCB CR,LF,LF
+       FCC /1=PROGRAM/
+       FCB CR,LF
+       FCC /2=TRANSFER/
+       FCB CR,LF
+       FCC /3=VERIFY CONTENTS/
+       FCB CR,LF
+       FCC /4=VERIFY ERASING/
+       FCB CR,LF,'?,SPACE,EOT
+*
+       JSR INCHNP
+       CMPA #'1
+       BEQ PGM
+       CMPA #'2
+       BEQ TRA
+       CMPA #'3
+       BEQ VERF
+       CMPA #'4
+       BEQ ERASE
+       CMPA #'X
+       BNE ASK1
+       JMP EXBUG
+ERASE  JMP ERASE1
+TEXT1  JMP TEXT
+INRAM1 JMP INRAM
+TRA    JSR TEXT
+       FCC /**** TRANSFER/
+       FCB EOT
+       BSR INRAM1
+TRA1   JSR SETROM
+       LDX RAM1
+       STAA X
+       INX
+       STX RAM1
+       JSR DECLEN
+       BNE TRA1
+*
+       BSR TEXT1
+       FCC /TRANSFERED/
+       FCB EOT
+ASK2   JMP ASK1
+VERF   JMP VERF1
+PGM    JSR TEXT
+       FCC /**** PROGRAM/
+       FCB EOT
+       BSR INRAM1
+       JSR ACTIVE
+       CLR DTABUS+1
+       LDX #$FF04
+       STX DTABUS
+       LDAA #WRITE
+       STAA CTRL PWR ON
+*
+WRT    BSR SETRAM
+       LDAA ROM1+1
+       STAA ADRLO
+       LDAA ROM1
+       STAA ADRHI ADR ROM
+       STAB DTABUS DATA
+       JSR PULSE
+       LDX ROM1
+       INX
+       STX ROM1
+       BSR DECLEN
+       BNE WRT
+*
+       CLR CTRL
+       CLR DTABUS+1
+       CLR DTABUS
+       LDAA #4
+       STAA DTABUS+1
+       LDX RAM
+       STX RAM1
+       LDX ROM
+       STX ROM1
+       LDX LEN
+       STX LEN1
+*
+       CLR FLG
+       JMP VERF2
+*
+SETRAM LDX RAM1
+       LDAB X
+       INX
+       STX RAM1
+       RTS
+*
+SETROM LDAA ROM1+1
+       STAA ADRLO
+       LDAA ROM1
+       STAA ADRHI SET ROM ADR
+       LDX #80/8
+       DEX
+       BNE *-1
+       LDAA DTABUS FETCH DATA
+       LDX ROM1
+       INX
+       STX ROM1
+       RTS
+*
+DECLEN LDX LEN1
+       DEX
+       STX LEN1
+       RTS
+*
+ACTIVE JSR TEXT1
+       FCC /TURN PWR ON , STRIKE ANY KEY/
+       FCB CR,LF,LF,EOT
+       JMP INCHNP
+*
+PULSE  LDAA #PULSO
+       ORAA CTRL
+       STAA CTRL
+       LDX #50000/8
+       DEX
+       BNE *-1
+*
+       LDAA #PULSO
+       COMA
+       ANDA CTRL
+       STAA CTRL
+       LDX #10000/8
+       DEX
+       BNE *-1
+       RTS
+*
+VERF1  JSR TEXT
+       FCC /**** VERIFY CONTENTS/
+       FCB 4
+       JSR INRAM1
+VERF2  JSR SETROM
+       JSR SETRAM
+       CBA
+       BNE ERROR
+VERF3  BSR DECLEN
+       BNE VERF2
+*
+       JSR TEXT1
+       FCC /VERIFIED/
+       FCB CR,LF,LF,EOT
+       TST FLG
+       BEQ TRNOFF
+       JMP ASK1
+TRNOFF JSR INACT
+       INC FLG
+       JMP ASK2
+*
+ERROR  STAA CH1
+       STAB CH2
+       LDX RAM1
+       DEX
+       STX RAM2
+       LDX #RAM2
+       JSR OUT4HS
+       LDX #CH2
+       JSR OUT2HS
+       LDX #CH1
+       JSR OUT2HS
+       DEC COUNT
+       BNE VERF3
+       LDAB #RENGLO
+       STAB COUNT
+       JSR PCRLF
+       LDAA STAT
+       ASRA
+       BCS WAIT
+       BRA VERF3
+WAIT   LDAA DATA
+WAIT1  LDAA STAT
+       ASRA
+       BCC WAIT1
+       LDAA DATA
+       JMP VERF3
+INACT  JSR TEXT
+       FCC /TURN PWR OFF , STRIKE ANY KEY/
+       FCB CR,LF,LF,EOT
+       JMP INCHNP
+RESTA  LDX RAMSTP
+       INX
+       STX RAMSTP
+       LDAA RAMSTP+1
+       SUBA RAM+1
+       STAA LEN+1
+       LDAA RAMSTP
+       SBCA RAM
+       STAA LEN
+       RTS
+ERASE1 JSR TEXT
+       FCC /****ERASING VERIFY/
+       FCB CR,LF,EOT
+       LDX #0
+       STX ROM1
+       LDX #$800
+       STX LEN1
+ERASE2 JSR SETROM
+       INCA
+       BNE ERROR1
+ERASE3 JSR DECLEN
+       BNE ERASE2
+*
+*
+       JSR TEXT
+       FCC /ERASING VERIFIED/
+       FCB CR,LF,LF,EOT
+       JMP ASK1
+*
+*
+*
+ERROR1 DECA
+       STAA CH1
+       LDX ROM1
+       DEX
+       STX ROM2
+       LDX #ROM2
+       JSR OUT4HS
+       LDX #CH1
+       JSR OUT2HS
+       DEC COUNT
+       BNE ERASE4
+       LDAB #RENGLO
+       STAB COUNT
+       JSR PCRLF
+       LDAA STAT
+       ASRA
+       BCS WAIT2
+ERASE4 JMP ERASE3
+*
+*
+WAIT2  LDAA DATA
+WAIT3  LDAA STAT
+       ASRA
+       BCC WAIT3
+       LDAA DATA
+       JMP ERASE3
+*
+*
+*
+RAMSTP RMB 2
+RAM    RMB 2
+ROM    RMB 2
+LEN    RMB 2
+RAM1   RMB 2
+ROM1   RMB 2
+LEN1   RMB 2
+CH1    RMB 1
+CH2    RMB 1
+RAM2   RMB 2
+ROM2   RMB 2
+COUNT  RMB 1
+FLG    RMB 1
+*
+*
+*
+       RMB 20
+STACK  EQU *
+*
+*
+       END START
+
+
+

@@ -1,0 +1,169 @@
+
+             NAM    DATE
+             TTL    DATE CONVERSION
+             SPC    1
+*           FEBRUARY 8, 1980
+             SPC    1
+*           WRITTEN BY ROBERT L. HARRIS
+*           MICRO PROGRAMS INC
+*           251 JACKSON AVE.
+*           SYOSSET, NY 11791
+             SPC    1
+             IDNT   DATE CONVERSION
+             SPC    1
+*       THIS SUBROUTINE TAKES A DATE ORGANIZED AS
+*       YY/MM/DD AND CONVERTS IT INTO EITHER
+*
+*                  LLL NN, NNNN
+*
+*       OR
+*
+*                  LLL NN
+*
+*       WHERE LLL DESCRIBES A 3 LETTER ABBREVIATION
+*       FOR THE NAME OF THE MONTH, NN REPRESENTS THE
+*       DAY OF THE MONTH AND NNNN REPRESENTS THE YEAR
+*
+*       THE ROUTINE IS CALLED WITH THE ADDRESS OF A
+*       FOUR BYTE PACKET IN THE INDEX REGISTER.  THE
+*       FIRST DOUBLE BYTE CONTAINS THE ADDRESS OF THE
+*       SOURCE DATE.  THE SECOND DOUBLE BYTE CONTAINS
+*       THE ADDRESS OF THE OUTPUT BUFFER.
+*
+*       THE OUTPUT BUFFER MUST BE 12 BYTES LONG FOR
+*       FULL CONVERSION OR SIX BYTES LONG FOR THE
+*       PARTIAL CONVERSION.  THE SOURCE DATE AND
+*       OUTPUT BUFFER MAY BE THE SAME.
+*
+*       IF FULL CONVERSION IS TO BE PERFORMED, ACC B
+*       MUST BE NON-ZERO WHEN THE ROUTINE IS CALLED.
+*
+*       ON RETURN, IF THE MONTH DID NOT CONVERT TO AN
+*       ABBREVIATION, THE CARRY BIT IS SET.  OTHER-
+*       WISE THE CARRY BIT IS CLEARED.  THE CONTENTS
+*       OF THE REST OF THE REGISTERS IS INDETERMINATE.
+*
+*       TWO SYSTEM CALLS FROM MDOS (.MOVE AND .CPBAX)
+*       ARE USED.  THESE SHOULD BE REPLACED WITH
+*       SUITABLE SUBROUTINES IF MDOS WILL NOT BE
+*       AVAILABLE.
+             PAGE
+*       E X T E R N A L   D E F I N I T I O N S
+             SPC 1
+             XDEF   DATE
+             SPC    3
+             BSCT
+BLKADR RMB    2        PACKET ADDRESS
+MOVEFR RMB    2        PACKET FOR .MOVE SCALL
+MOVETO RMB    2
+             SPC    3
+             PSCT
+DATE     EQU    *
+             STX    BLKADR   SAVE PACKET ADDRESS
+             LDX    X        GET SOURCE ADDRESS
+             *  PLUS SPACE AND MOVE INTO OUTPUT BUFFER
+             SPC    1
+             LDAA   3,X      GET MONTH
+             LDAB   4,X
+             ANDB   #$F      REMOVE ASCII BIAS
+             ANDA   #$F
+             BEQ    DATE2
+             ADDB   #10
+DATE2   CMPB   #12      VALID MONTH?
+             BHI    DATE8
+             LDX    #MONTH   TABLE
+DATE3   DECB
+             BEQ    DATE4
+             INX
+             INX
+             INX
+             INX
+             BRA    DATE3
+DATE4   STX    MOVEFR   POINTER WITHIN TABLE
+             LDX    BLKADR
+             LDX    2,X      OUTPUT ADDRESS
+             STX    MOVETO
+             LDX    #MOVEFR
+             LDAB   #4       4 BYTES TO MOVE
+             SWI
+             FCB    $10      SCALL .MOVE
+             SPC    1
+*       MOVE DAY OF MONTH,
+*       SUPRESSING LEADING ZERO, IF ANY
+             SPC    1
+             LDX    BLKADR
+             LDX    X        SOURCE DATE
+             LDAA   6,X
+             CMPA   #'0
+             BNE    DATE5
+             LDAA   #$20     SPACE FOR ZERO SUPRESSION
+DATE5   LDAB   7,X      SECOND DIGIT
+             LDX    BLKADR
+             LDX    2,X      DESTINATION
+             STAA   4,X
+             STAB   5,X
+             SPC    1
+*       IF SOURCE AND OUTPUT BUFFERS ARE THE SAME
+*       SET REMAINDER OF BUFFER TO SPACES.
+             SPC    1
+             LDX    BLKADR
+             LDAB   X
+             LDAA   1,X
+             LDX    2,X
+             SWI
+             FCB    $2F      SCALL .CPBAX
+             BNE    DATE6
+             LDAA   #$20
+             STAA   6,X
+             STAA   7,X
+             SPC    1
+*       NOW TACKLE THE YEAR
+             SPC    1
+DATE6   PULB            OFF THE STACK
+             TSTB            DO THE YEAR?
+             BEQ    DATE7
+             PULB
+             PULA
+             STAA   10,X
+             STAB   11,X     LAST TWO BYTES
+             LDAA   #'9      THEN ", 19"
+             STAA   9,X
+             LDAA   #'1
+             STAA   8,X
+             LDAA   #$20
+             STAA   7,X
+             LDAA   #',
+             STAA   6,X
+DATE7   CLC             DONE!
+             RTS
+             SPC    1
+*       MONTH NOT IN THE TABLE
+             SPC    1
+DATE8   PULB
+             TSTB            YEAR ALSO ON STACK?
+             BEQ    DATE9
+             INS             GET IT OFF
+             INS
+DATE9   SEC
+             RTS
+             PAGE
+*       TABLE FOR CREATING THE ABBREVIATIONS
+*       IN THIS FORM, IT IS UPPER AND LOWER CASE.
+             SPC    1
+MONTH   FCB    $4A,$61,$6E,$20    .  Jan
+             FCB    $46,$65,$62,$20    .  Feb
+             FCB    $4D,$61,$72,$20    .  Mar
+             FCB    $41,$70,$72,$20    .  Apr
+             FCB    $4D,$61,$79,$20    .  May
+             FCB    $4A,$75,$6E,$20    .  Jun
+             FCB    $4A,$75,$6C,$20    .  Jul
+             FCB    $41,$75,$67,$20    .  Aug
+             FCB    $53,$65,$70,$20    .  Sep
+             FCB    $4F,$63,$74,$20    .  Oct
+             FCB    $4E,$6F,$76,$20    .  Nov
+             FCB    $44,$65,$63,$20    .  Dec
+             SPC    1
+             END
+
+
+

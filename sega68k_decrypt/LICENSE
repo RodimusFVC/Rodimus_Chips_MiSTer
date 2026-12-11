@@ -1,0 +1,45 @@
+Copyright (C) 2026 Rodimus
+
+sega68k_decrypt: one decrypt stage for Sega's encrypted 68000s (FD1089A / FD1089B / FD1094), a wrapper around the
+chips repo's fd1089 and fd1094 modules.
+
+Upstream attribution
+--------------------
+  rtl/sega68k_decrypt.sv, verify/*
+    our own code; it instances fd1089 and fd1094, which are not in this folder and carry their own LICENSE
+    (BSD-3-Clause, derived from MAME src/mame/sega/fd1089.cpp / fd1094.cpp; MAME copyright-holders Nicola Salmoria,
+    Andreas Naive, Charles MacDonald). A core that uses this wrapper also takes fd1089/ and fd1094/ with their LICENSE.
+
+Everything in this chip folder is distributed under the BSD 3-Clause License below.
+
+BSD 3-Clause License
+--------------------
+
+Copyright (c) 2026 Rodimus
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

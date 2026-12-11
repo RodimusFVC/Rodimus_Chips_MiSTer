@@ -476,6 +476,7 @@ localparam logic [10:0] UA_LA = 11'd56, UA_LF = 11'd57;
 localparam logic [10:0] UA_VECJMP_G0 = 11'd26;
 localparam logic [10:0] UA_SKIP = 11'd2047;
 localparam logic [10:0] UA_BCC_S = 11'd465, UA_BCC_W = 11'd469, UA_BSR_S = 11'd479, UA_BSR_W = 11'd486;
+localparam logic [10:0] UE0_CMPL = 11'd82, UE0_RTE = 11'd376;   // FD1094 events, 68000-family ROM
 localparam logic [3:0] K_NONE = 4'd0;
 localparam logic [3:0] K_RD = 4'd1;
 localparam logic [3:0] K_ADDR = 4'd2;
@@ -547,6 +548,7 @@ localparam logic [7:0] UM000_CA = 8'h5f;
 localparam int UW10 = 110;
 localparam logic [10:0] U10_TASM_NPF = 11'd855;
 localparam logic [10:0] U10_DBL1 = 11'd1424;
+localparam logic [10:0] UE10_CMPL = 11'd82, UE10_RTE = 11'd1152;   // FD1094 events (2026-11-26)
 // codes occurring in the 68010 ROM set (bit c = code c; m68ksv_eu UM_*)
 localparam logic [15:0] UM010_SQ = 16'h71f;
 localparam logic [31:0] UM010_CD = 32'h3ff9dbff;
@@ -564,6 +566,7 @@ localparam logic [10:0] U20_TASM_NPF = 11'd855;
 localparam logic [10:0] U20_BCC_L = 11'd1470;
 localparam logic [10:0] U20_BSR_L = 11'd1480;
 localparam logic [10:0] U20_EXC_LF = 11'd57;
+localparam logic [10:0] UE20_CMPL = 11'd82, UE20_RTE = 11'd1697;   // FD1094 events (2026-11-26)
 localparam logic [7:0] CLS20_ILL = 8'd0, CLS20_BCC = 8'd106, CLS20_BSR = 8'd107, CLS20_TRAPCC = 8'd216;
 // codes occurring in the 68020 ROM set (bit c = code c; m68ksv_eu UM_*)
 localparam logic [15:0] UM020_SQ = 16'h77f;
@@ -22835,6 +22838,11 @@ module m68ksv_eu #(
     output logic        rsto,         // RESET instruction drives RESET_n
     output logic        halted,
     output logic        stopped,
+    // FD1094 execution events (2026-11-26; see the block at the end): one-clk strobes, cmp_reg / cmp_imm valid with ev_cmp
+    output logic        ev_cmp,
+    output logic  [2:0] cmp_reg,
+    output logic [31:0] cmp_imm,
+    output logic        ev_rte,
     // debug / harness
     output logic        dbg_fin,      // instruction boundary (with e0)
     output logic [10:0] dbg_upc,
@@ -25429,6 +25437,31 @@ assign dbg_sr  = sr;
 assign dbg_ir  = ir;
 assign dbg_irc = irc;
 
+// ------------------------------------------------------------------------------------------------ FD1094 events
+// 2026-11-26 (owner Option A): the two execution events an FD1094 decrypt stage needs, read off the micro-sequencer.
+// No microcode change (the generator only names the word IMML_3: package UE*_CMPL / UE*_RTE; ROM contents identical).
+//   ev_cmp: the e0 that starts IMML_3 - the read after a long immediate's low word (MAME o#w1, micro-address 2b9) -
+//           while the instruction is CMPI.L #imm,Dn (IR 0C80-0C87).
+//   ev_rte: the e0 that starts the RTE routine from a dispatch (MAME rtr1, 12a); fin_q: the 68020 re-enters RTE20 after a
+//           throwaway frame, which is still the same RTE.
+// Both strobes come one clk after that e0, before the cycle's address (the BIU takes it at e1). An interrupt, trace,
+// privilege, illegal or group-0 dispatch never reaches these words, so an opcode that is prefetched but not executed
+// gives no event. The opcode tested is ir_nx (above: the IR of the micro-word starting at this e0 - a dispatch loads IR
+// at the same edge). cmp_reg = n of Dn, cmp_imm = {IM high word (the immediate's high word, IMML word 1), IRC (its low
+// word)} = MAME's (dt & ffff0000) | dbin; both registers hold until well after the strobe. The top masks the strobes
+// during reset (m68ksv.sv).
+localparam logic [10:0] UE_CMPL = IS020 ? UE20_CMPL : IS010 ? UE10_CMPL : UE0_CMPL;
+localparam logic [10:0] UE_RTE  = IS020 ? UE20_RTE  : IS010 ? UE10_RTE  : UE0_RTE;
+logic ev_cmp_q, ev_rte_q;
+always_ff @(posedge clk) begin
+    ev_cmp_q <= !rst && !tl && e0 && (ua_r == UE_CMPL) && (ir_nx[15:3] == 13'h0190);
+    ev_rte_q <= !rst && !tl && e0 && fin_q && (ua_r == UE_RTE) && (ir_nx == 16'h4e73);
+end
+assign ev_cmp  = ev_cmp_q;
+assign cmp_reg = ir[2:0];
+assign cmp_imm = {im[31:16], irc};
+assign ev_rte  = ev_rte_q;
+
 endmodule
 // ---------------------------------------------------------------- m68ksv_biu.sv
 // Copyright (C) 2026 Rodimus
@@ -26260,7 +26293,17 @@ module m68ksv #(
     output logic        DBEN_n,
     output logic        IPEND_n,
     output logic  [1:0] dbg_cacr,      // 68020 CACR (E, F) and CAAR (0 elsewhere)
-    output logic [31:0] dbg_caar
+    output logic [31:0] dbg_caar,
+    // FD1094 execution events (2026-11-26; README "FD1094 events"): one-clk strobes, each exactly once per executed
+    // instruction - never for a prefetched-and-discarded opcode or one preempted by an interrupt / trace / privilege /
+    // address-error exception; come one clk after the e0 that starts the instruction's marked micro-word, before that
+    // word's bus cycle puts out its address. Leave open when unused (no other behaviour depends on them)
+    output logic        ev_cmp,        // CMPI.L #imm,Dn executed: after the read of the immediate's low word, before the
+                                       // next read (the next opcode); MAME m68000 cmpild callback point
+    output logic  [2:0] cmp_reg,       // n of Dn, valid with ev_cmp
+    output logic [31:0] cmp_imm,       // the 32-bit immediate, valid with ev_cmp
+    output logic        ev_rte         // RTE executed (supervisor): at the start of RTE, before its stack reads; MAME rte
+                                       // callback point
 `ifdef M68KSV_TESTLOAD
     ,
     input  logic        tl_en,
@@ -26360,6 +26403,7 @@ always_ff @(posedge clk) begin
 end
 
 logic        bq_go, bq_byte, bq_lw, bq_rmc, bq_lock, b_abort, b_ghost, b_ghost_s2, b_dv, b_iack_av, b_iack_sp, b_berr, rsto, halted, stopped;
+logic        eu_ev_cmp, eu_ev_rte;
 logic  [2:0] bq_op;
 logic [31:0] b_addr;
 logic [15:0] b_dout, b_din;
@@ -26373,7 +26417,7 @@ m68ksv_eu #(.CPU(CPU), .RES(RES)) eu (
     .b_ghost(b_ghost), .b_ghost_s2(b_ghost_s2), .bq_go(bq_go), .bq_op(bq_op), .bq_byte(bq_byte), .bq_lw(bq_lw), .bq_rmc(bq_rmc), .bq_lock(bq_lock), .b_addr(b_addr), .b_dout(b_dout), .b_fc(b_fc),
     .b_abort(b_abort), .b_din(b_din), .b_dv(b_dv), .b_iack_av(b_iack_av), .b_iack_sp(b_iack_sp), .b_berr(b_berr),
     .ipl(ipl_i), .int_pend(int_pend), .int_lvl(int_lvl), .int_inl(int_inl), .bq_want(bq_want),
-    .rsto(rsto), .halted(halted), .stopped(stopped),
+    .rsto(rsto), .halted(halted), .stopped(stopped), .ev_cmp(eu_ev_cmp), .cmp_reg(cmp_reg), .cmp_imm(cmp_imm), .ev_rte(eu_ev_rte),
     .dbg_fin(dbg_fin), .dbg_upc(dbg_upc), .dbg_pc(dbg_pc), .dbg_sr(sr_w), .dbg_ir(dbg_ir), .dbg_irc(dbg_irc),
     .dbg_ra(dbg_ra), .dbg_rd(dbg_rd), .dbg_vbr(dbg_vbr), .dbg_sfc(dbg_sfc), .dbg_dfc(dbg_dfc),
     .cc_cacr(cc_cacr), .cc_clr(cc_clr), .cc_ce(cc_ce), .cc_idx(cc_idx), .dbg_cacr(dbg_cacr), .dbg_caar(dbg_caar)
@@ -26444,5 +26488,9 @@ assign FC        = b_fc;
 assign dbg_sr    = sr_w;
 assign RESET_n_o = ~rsto;
 assign HALT_n_o  = ~halted;
+// FD1094 events: none while reset is applied (the execution unit runs the e3 / e0 of a reset flush, fl_e0 above, whose
+// micro-word never executes)
+assign ev_cmp    = eu_ev_cmp && !rst;
+assign ev_rte    = eu_ev_rte && !rst;
 
 endmodule

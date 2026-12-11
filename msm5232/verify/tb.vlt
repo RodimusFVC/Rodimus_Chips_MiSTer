@@ -1,0 +1,13 @@
+`verilator_config
+// The bench reads these internal signals (whole-state compare). Not --public-flat-rw: Verilator 4.204 cannot make the
+// wide KTAB parameter public (generated code does not compile).
+public_flat_rw -module "msm5232" -var "vram"
+public_flat_rw -module "msm5232" -var "ar_idx"
+public_flat_rw -module "msm5232" -var "dr_idx"
+public_flat_rw -module "msm5232" -var "ctl"
+public_flat_rw -module "msm5232" -var "arm"
+public_flat_rw -module "msm5232" -var "noise_cnt"
+public_flat_rw -module "msm5232" -var "noise_rng"
+public_flat_rw -module "msm5232" -var "noise_clk"
+public_flat_rw -module "msm5232" -var "st"
+public_flat_rw -module "msm5232" -var "dv_i"

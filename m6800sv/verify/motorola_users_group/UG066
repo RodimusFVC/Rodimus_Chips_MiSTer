@@ -1,0 +1,61 @@
+
+
+
+
+             NAM      INTERFACE
+*
+*           IEEE INTERFACE PROGRAM
+*
+*           PROGRAMER       G.L.EVANS
+*           LOCATION        THE POLYTECHNIC OF THE SOUTH BANK
+*           DATE            27-9-'76
+*           SYSTEM          DEC 10.FORTRAN CROSS ASSEMBLER
+*
+*
+PIACRA EQU      $800B
+PIACRB EQU      $8009
+PIADRA EQU      $800A
+PIADRB EQU      $8008
+             ORG      $10
+BEGIN   CLRA           SET UP THE PIA
+             STAA     PIACRA
+             STAA     PIACRB
+             LDAA     #$80
+             STAA     PIADRA
+             LDAA     #$F0
+             STAA     PIADRB
+             LDAA     #$04
+             STAA     PIACRA
+             STAA     PIACRB PIA IS SET UP
+             LDAA     #$80
+             STAA     PIADRA SET DAV HIGH (INACTIVE)
+BUSIP1 LDAA     PIADRA
+             BITA     #$03   TEST FOR NRFD AND NDAC HIGH
+             BEQ      BUSIP1 BRANCH IF BOTH INACTIVE
+             CLRA            #
+             STAA     PIADRB #
+             LDAA     #$80   #
+             STAA     PIADRB # BEGIN CONVERSION PULSE
+PERIPH LDAA     PIADRB
+             ANDA     #$01   CHECK FOR END OF CONVERSION
+             BNE      PERIPH !
+BUSIP2 LDAA     PIADRA
+             BITA     #$01   CHECK IF READY FOR DATA
+             BEQ      BUSIP2 BRANCH BACK IF NOT
+             CLRA
+             STAA     PIADRA SET DAV LOW (ACTIVE)
+BUSIP3 LDAA     PIADRA
+             BITA     #$02   CHECK IF DATA ACCEPTED YET
+             BEQ      BUSIP3 BRANCH BACK IF NOT
+             LDAA     #$80
+             STAA     PIADRA SET DAV HIGH
+             BRA      BUSIP1 BRANCH BACK FOR NEXT CHARACTER
+*
+*NOTE:-
+*           DAV      DATA AVAILABLE FROM IEEE BUSS
+*           NRFD     IEEE BUSS NOT READY FOR DATA
+*           NDAC     DATA NOT YET ACCEPTED BY IEEE BUSS
+*
+*           THESE LINES ARE ALL ACTIVE LOW
+             END
+

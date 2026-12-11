@@ -1,0 +1,195 @@
+
+
+
+
+       OPT O
+
+       OPT NOG
+*       PROM SOURCE GEN
+       ORG $0E00
+*
+*      STARTING ADDR OF PGM IS $E00.
+*      PGM WILL PROMPT BLOC AND ELOC
+*      FOR BEGIN AND END DUMP LOCATIONS
+*      RESPECTIVELY.
+*      RESPOND TO EACH BY TYPING A
+*      4-DIGIT HEX ADDRESS;
+*      CTL/U WILL RESTART PGM.
+*      PGM WILL PAUSE FOR PUNCH TURN-ON.
+*      TYPE IN A DUMP FORMAT CONTROL
+*      CHARACTER (NOT ECHOED) TO BEGIN
+*      DUMP.
+*      CHARACTER M WILL SUPPRESS LEADER
+*      AND TERMINATOR.
+*      CHARACTER N WILL SUPPRESS LEADER 
+*      ONLY.
+*      ANY OTHER LEGAL KBD ACTION WILL GENERATE
+*      A DUMP WITH BOTH LEADER AND TERMINATOR.
+*      AT END OF DUMP PROGRAM WILL PAUSE AGAIN
+*      FOR PUNCH TURN-OFF; CTL/U WILL RESTART PGM.
+*      ANY OTHER KBD ACTION WILL CAUSE A RETURN TO EXBUG.
+*
+ACCS   EQU $FCF4
+ACDA   EQU ACCS+1
+STACK  EQU *-1
+EXBG   EQU $F4D8
+*
+ENTR   LDAA #$B1 ENTRY POINT-SET I/O
+       STAA ACCS
+RENT   LDS #STACK SET UP STACK POINTER
+       LDAB #$8 GET DUMP PARAMETERS
+       LDX #HDR1
+       JSR TYPO GET ADDR OF FIRST
+       LDX #CAD
+       JSR INAD
+       LDAB #$8
+       LDX #HDR2
+       JSR TYPO GET ADDR OF LAST
+       LDX #ENDA
+       JSR INAD
+       JSR CRLF
+       JSR INNE WAIT FOR ANY KBD ACTION
+       STAA WORK
+       CMPA #'N
+       BEQ LINE BYPASS LEADER
+       CMPA #'M
+       BEQ LINE BYPASS LEADER
+       JSR LDR BEGIN DUMP
+LINE   LDAA CAD
+       ANDA #3
+       JSR HFMT
+       TBA
+       BSR OUCH
+       LDAA CAD+1
+       JSR HFMT
+       BSR OUCH
+       TBA
+       BSR OUCH
+       LDAA #$20 SPACE
+       BSR OUCH
+       LDX CAD
+       LDAA 0,X
+       JSR HFMT
+       BSR OUCH
+       TBA
+       BSR OUCH
+       JSR CRLF
+       INX
+       STX CAD
+       DEX
+       CPX ENDA
+       BNE LINE
+       LDAA WORK
+       CMPA #'M
+       BEQ PAU BYPASS TERMINATOR
+       LDAB #3
+       LDX #SLSH
+       BSR TYPO
+       JSR LDR
+PAU    JSR INNE WAIT FOR KBD ACTN
+       CMPA #$15 CTL/U?
+       BNE EXIT
+       JMP RENT
+EXIT   JMP EXBG EXIT TO EXBUG
+*
+*
+OUCH   PSHB OUTPUT CHAR TO TTY
+OCH1   LDAB ACCS
+       ASRB
+       ASRB
+       BCC OCH1 TX NOT RDY
+       STAA ACDA
+       PULB
+       RTS
+*
+TYPO   LDAA 0,X
+       BSR OUCH
+       INX
+       DECB
+       BNE TYPO
+       RTS
+*
+INAD   BSR INBY
+       STAA 0,X
+       BSR INBY
+       STAA 1,X
+       RTS
+*
+INBY   BSR INHX
+       ASLA
+       ASLA
+       ASLA
+       ASLA
+       STAA WORK
+       BSR INHX
+       ORAA WORK
+       RTS
+*
+INHX   BSR INNE INPUT A HEX DIGIT
+       BSR OUCH ECHO CHARACTER
+       CMPA #'0
+       BMI ABOT CHECK IF ERROR TEST
+       CMPA #'9
+       BLE INH1
+       CMPA #'A
+       BMI ABOT
+       CMPA #'F
+       BGT ABOT
+       SUBA #7
+INH1   ANDA #$F TRUNCATE TO 4 BITS
+       RTS
+*
+ABOT   CMPA #$15 CTL/U?
+       BNE IGN
+       JMP RENT YES,REDO
+IGN    LDAA #$3F PRINT ?
+       BSR OUCH
+       BRA INHX
+*
+LDR    LDAB #$30 OUTPUT LEADER
+       CLRA
+NULL   BSR OUCH
+       DECB
+       BGT NULL
+       RTS
+*
+CRLF   LDAA #$D OUTPUT CR/LF
+       BSR OUCH
+       LDAA #$A LINE FEED
+       BSR OUCH
+       RTS
+*
+INNE   LDAA ACCS INPUT WITH NO ECHO
+       ASRA
+       BCC INNE RX NOT RDY
+       LDAA ACDA  INPUT
+       ANDA #$7F MASK OFF MSB
+       RTS
+*
+HFMT   TAB FORMAT TO ASCII(A=MSB,B=LSB)
+       ANDB #$F TRUNCATE TO 4 BITS
+       LSRA
+       LSRA
+       LSRA
+       LSRA
+       ADDA #'0 ASCII BIAS
+       CMPA #'9
+       BLE HD2
+       ADDA #7
+HD2    ADDB #'0
+       CMPB #'9
+       BLE HDX
+       ADDB #7
+HDX    RTS
+*
+TADS   RMB 2 TEMP ADDR STORE
+WORK   RMB 1
+HDR1   FCB $D,$A
+       FCC /BLOC  /
+HDR2   FCB $D,$A
+       FCC /ELOC  /
+CAD    RMB 2 CURRENT ADDR
+ENDA   RMB 2 END ADDR
+SLSH   FCB $2F,$D,$A TERM CHAR
+       END
+

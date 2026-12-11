@@ -1,0 +1,39 @@
+# MC6800 undocumented op codes as MAME implements them (verify/mame/6800ops.hxx, m6800.cpp table m6800_insn /
+# cycles_6800).  #unverified: NOT from the datasheet; cycle COUNTS are MAME's, the per-cycle bus pattern is ours
+# (no document gives one).  Real silicon is known to differ for some (e.g. $9D / $DD "HCF" on the real 6800);
+# m6800sv follows MAME by default (ILLEGAL = "MAME", design note section 3.2).  Same format as mc6800_cycles.txt;
+# an address ending in "!" = PC increments after this step (stores into the instruction stream).
+#
+# illegl1 (1-byte, 4 cycles, no effect): 00 02 03 04 05 12 13 14 15 18 1A 1C 1D 1E 1F 38 3A 3C 3D 41 42 45 4B 4E
+#   51 52 55 5B 5E
+UND | ILL1 | 4 | 1 | 1 | OP | 1 | OPC
+UND | ILL1 | 4 | 2 | 1 | OP+1 | 1 | NEXTOPC
+UND | ILL1 | 4 | 3 | 0 | OP+1 | 1 | IRR
+UND | ILL1 | 4 | 4 | 0 | OP+1 | 1 | IRR
+# illegl2 (skips one byte, 4 cycles): 61 62 65 6B 83 93 A3 C3 D3 DC DD E3 EC ED
+UND | ILL2 | 4 | 1 | 1 | OP | 1 | OPC
+UND | ILL2 | 4 | 2 | 1 | OP+1 | 1 | OPD
+UND | ILL2 | 4 | 3 | 0 | OP+2 | 1 | IRR
+UND | ILL2 | 4 | 4 | 0 | OP+2 | 1 | IRR
+# illegl3 (skips two bytes, 4 cycles): 71 72 75 7B B3 CC CD F3 FC FD
+UND | ILL3 | 4 | 1 | 1 | OP | 1 | OPC
+UND | ILL3 | 4 | 2 | 1 | OP+1 | 1 | OPDH
+UND | ILL3 | 4 | 3 | 1 | OP+2 | 1 | OPDL
+UND | ILL3 | 4 | 4 | 0 | OP+3 | 1 | IRR
+# sta_im / stb_im (87 / C7, 3 cycles): EA = address of the immediate byte; flags N Z from the accumulator, V = 0
+UND | STAIM | 3 | 1 | 1 | OP | 1 | OPC
+UND | STAIM | 3 | 2 | 0 | OP+1 | 1 | IRR
+UND | STAIM | 3 | 3 | 1 | OP+1! | 0 | ACC
+# sts_im / stx_im (8F / CF, 4 cycles): S / X stored into the two immediate bytes
+UND | STSIM | 4 | 1 | 1 | OP | 1 | OPC
+UND | STSIM | 4 | 2 | 0 | OP+1 | 1 | IRR
+UND | STSIM | 4 | 3 | 1 | OP+1! | 0 | REGH
+UND | STSIM | 4 | 4 | 1 | OP+2! | 0 | REGL
+# jsr_di (9D, 6 cycles): JSR direct as on the 6801, plus one dead cycle
+UND | JSRDIR | 6 | 1 | 1 | OP | 1 | OPC
+UND | JSRDIR | 6 | 2 | 1 | OP+1 | 1 | EAL
+UND | JSRDIR | 6 | 3 | 1 | EA | 1 | SUBOPC
+UND | JSRDIR | 6 | 4 | 1 | SP | 0 | RETL
+UND | JSRDIR | 6 | 5 | 1 | SP-1 | 0 | RETH
+UND | JSRDIR | 6 | 6 | 0 | SP-2 | 1 | IRR
+# brn (21, 4 cycles) = the branch class with a false condition: no extra rows.

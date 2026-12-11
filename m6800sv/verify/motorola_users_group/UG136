@@ -1,0 +1,341 @@
+
+             NAM    B2716
+             OPT    ABS,LLE=120,UNA
+             TTL    PROM PROGRAMMER FOR B2716 5-VOLT PROMS
+*
+*      EQUATES
+*
+ADDHI   EQU    $EC08    PP1 Address PIA
+ADDLO   EQU    $EC0A    PP1 Address PIA
+DATA     EQU    $EC0C    PP1 Data PIA
+CONTRL EQU    $EC0E    PP1 Control lines PIA
+OUTCH   EQU    $F018
+PCRLF   EQU    $F021
+PDATA   EQU    $F024
+IN4HEX EQU    $F00F    
+OUT4HS EQU    $F01E
+OUT2HS EQU    $F01B
+*
+*       This program can be assembled in two versions. 
+*           Version 1 - Applies one 50 ms pulse to each location.
+*                     - 2 kbyte program will take approx. 100
+*                       seconds.
+*           Version 2 - Applies one 1 ms pulse to the location 
+*                       and the data is read back and if not
+*                       correct will do it again for a maximum
+*                       of 256 times.
+*                     - Typical program time depends on how well 
+*                       the PROM accepts the data. Typical INTEL
+*                       B2716's will program in 5 - 10 seconds.
+*        NOTE:  Version 2 does not program the PROM to specific-
+*               ations outlined in the INTEL data sheets, but I
+*               have found this version reliable enough to use it
+*               for testing purposes, and it is very time saving.
+*               I would not suggest you use Version 2 for pro-
+*               gramming PROMs that will go out into the field.
+LONG     EQU    0        0 = LONG, 1 = SHORT
+             ORG    $2000
+*
+*      START - SET UP PIA'S
+*
+START   CLR    ADDHI+1  
+             CLR    ADDLO+1  
+             CLR    DATA+1   
+             CLR    CONTRL+1 
+             LDX    #$FF04   
+             STX    ADDHI    Address PIA High Order Bits
+             STX    ADDLO    Address PIA Low Order Bits
+             STX    DATA     Data PIA
+             LDX    #$0704
+             STX    CONTRL   Control lines PIA
+*
+*      GET STARTING ADDRESS
+*
+PROM5   LDX    #MSG1    Title Prompt
+PROM9   JSR    PDATA    Print it at the terminal
+             LDAA   #$02     25 volts OFF,Chip Deselect,Pulse off
+             STAA   CONTRL
+             LDX    #0
+             STX    PROMAD   Initialize PROM address pointer
+             LDX    #MEMADD  Set-up address location holding spot
+             JSR    IN4HEX   Fetch starting addr from the operator
+             CMPB   #4       Is the digit count 4 digits
+             BEQ    PROM8    If yes then continue
+             CMPA   #'Q      If not then check for QUIT
+             BNE    PROM19   If not Q then error & display PROMPT
+             JSR    PCRLF    Set-up to QUIT with CRLF
+             SWI             MDOS re-enter MDOS command
+             FCB    $1A
+
+PROM19 LDX    #MSG3    Re-display address prompt
+             BRA    PROM9
+*
+*        Program Prom Here
+*
+PROM8   CMPA   #'P      Program Command
+             BEQ    PROM10   Yes
+             JMP    PROM11   No, go on to the next command
+PROM10 JSR    PCRLF  
+             LDAA   #$6      Turn 25 volts on, and Chip Deselect
+             STAA   CONTRL
+             LDX    #$FFFF   Timeout to wait for power to come up
+             DEX
+             BNE    *-1
+*           
+*      START PROGRAMMING
+*
+PROM3   CLRA
+             STAA   DATA+1   DDR
+             LDX    #$FF04   Set-up Data port as OUTPUTS
+             STX    DATA
+*
+*      PROGRAMMING LOOP
+*
+             CLR    TRIES    Reset try counter
+PROM7   LDX    PROMAD   Get the current PROM address
+             CPX    #$0800   Are we done
+             BNE    *+5      If not then jump over
+             JMP    PROM4    Else exit
+
+             LDAB   PROMAD   Get the PROM address High order bits
+             STAB   ADDHI    Send it to the Address PIA
+             LDAA   PROMAD+1 Get the PROM address Low order bits
+             STAA   ADDLO    Send it to the Address PIA
+             ADDA   #1       Add one for the next time
+             ADCB   #0       Don't forget the carry
+             STAA   PROMAD+1 Save the new value
+             STAB   PROMAD
+             LDX    MEMADD   Get the memory address pointer
+             LDAA   0,X      Get the Data
+             INX             Next location for next time
+             STX    MEMADD   Save it
+PROM2   STAA   DATA     Send it to the DATA PIA
+*
+*      PULSE PROM
+*
+             INC    TRIES    Indicate one more try
+             LDAB   #$07     Turn on the PROGRAMMING PULSE
+             STAB   CONTRL
+             IFEQ   LONG
+             LDAB   #50      50 ms pulse
+             ENDC
+             IFNE   LONG
+             LDAB   #1       1 ms pulse
+             ENDC
+PROM25 PSHB            Save the ms counter
+             LDAB   #166     1 ms timing loop
+             DECB
+             BNE    *-1
+             PULB            Restore ms counter
+             DECB            Decrement it
+             BNE    PROM25   If not done then do again
+             LDAB   #$06     If done then continue
+             STAB   CONTRL   Turn the PROGRAMMING PULSE off
+             CLRB
+             STAB   DATA+1   
+             STAB   DATA     Make the DATA PIA inputs
+             LDAB   #4       
+             STAB   DATA+1
+             STAB   CONTRL   Chip select low
+             NOP             Give time for the DATA 
+             NOP             to get back in
+             LDAB   DATA     Get the DATA
+             CBA             Compare with the original
+             IFNE   LONG
+             BNE    PROM1    If no good then do it over again
+             ENDC
+             IFEQ   LONG
+             BNE    PROM6    If no good then ERROR
+             ENDC
+             BRA    PROM3    If good then go do next location
+
+PROM1   TST    TRIES    Test if 256 times
+             BEQ    PROM6    If it is then ERROR
+             CLRB            If no then make DATA OUTPUTS again
+             STAB   DATA+1   DDR
+             LDX    #$FF04
+             STX    DATA     Outputs
+             BRA    PROM2
+*           
+*      DONE WITH 2 K
+*
+PROM4   LDAA   #$07     When done ring bell
+             JSR    OUTCH
+             JMP    PROM5    Return to start
+*
+*      ERROR
+*
+PROM6   LDX    #MSG2    ERROR Message
+             JSR    PDATA
+             LDX    PROMAD   Get the address of the error
+             DEX             Adjust it
+             STX    TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT4HS   PRINT it
+             LDAA   DATA     Get the DATA in the PROM
+             STAA   TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT2HS   PRINT it
+             LDX    MEMADD   Get the RAM memory address pointer
+             DEX             Adjust it
+             LDAA   0,X      Get the DATA from RAM
+             STAA   TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT2HS   PRINT it
+             JMP    PROM4    Return to start
+*
+*      VERIFY PROM
+*
+PROM11 CMPA   #'V      
+             BEQ    PROM12   If VERIFY then skip over JMP
+             JMP    PROM13   else go to next command
+PROM12 CLRA
+             STAA   DATA+1   
+             STAA   DATA     Set-up PIA for READ
+             STAA   CONTRL   25 volts off,select chip, & pulse off
+             LDAA   #4
+             STAA   DATA+1
+PROM15 LDX    PROMAD   Get current PROM pointer
+             CPX    #$800    Done?
+             BNE    PROM14   If not then continue
+             JMP    PROM4    Else return to start
+PROM14 LDAB   PROMAD   Get the PROM address high order bits
+             STAB   ADDHI    Send them to the PROM
+             LDAA   PROMAD+1 Get the PROM address low order bits
+             STAA   ADDLO    Send them to the PROM
+             ADDA   #1       Add one for the next time
+             ADCB   #0       Add the carry
+             STAA   PROMAD+1 Save it
+             STAB   PROMAD
+             LDX    MEMADD   Get the RAM pointer
+             LDAA   0,X      Get the DATA
+             INX             Next location for next time
+             STX    MEMADD   Save it
+             CMPA   DATA     Compare this data with PROM
+             BEQ    PROM15   If it matches then do again
+             JSR    PCRLF    If not then Get ready to print the error
+             LDX    PROMAD   Get the Prom address
+             DEX             Adjust it
+             STX    TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT4HS   PRINT it
+             LDAA   DATA     Get the PROM DATA
+             STAA   TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT2HS   PRINT it
+             LDX    MEMADD   Get the RAM memory address pointer
+             DEX             Adjust it
+             LDAA   0,X      Get the DATA from RAM
+             STAA   TEMPX    Save it
+             LDX    #TEMPX   Point to it
+             JSR    OUT2HS   PRINT it
+             BRA    PROM15   Return for next location
+*           
+*      READ PROM INTO MEMORY
+*
+PROM13 CMPA   #'R      
+             BEQ    PROM18   if READ then PROM18
+             JMP    PROM19   If not R then ERROR, display Prompt
+PROM18 CLRA            
+             STAA   DATA+1   Set- up for Read mode
+             STAA   DATA     DATA PIA INPUTS
+             STAA   CONTRL   25 volts off, select chip, pulse off
+             LDAA   #4
+             STAA   DATA+1
+PROM17 LDX    PROMAD   Get the current PROM address
+             CPX    #$800    Are we done?
+             BNE    PROM16   NO, continue
+             JMP    PROM4    Else return to start
+PROM16 LDAB   PROMAD   Prom address
+             STAB   ADDHI
+             LDAA   PROMAD+1
+             STAA   ADDLO
+             ADDA   #1       Next location
+             ADCB   #0
+             STAA   PROMAD+1
+             STAB   PROMAD
+             LDX    MEMADD   Ram memory pointer
+             LDAA   DATA     Get the DATA from the PROM
+             STAA   0,X      Store it in the RAM
+             INX             Next location
+             STX    MEMADD   Save it
+             BRA    PROM17   Do again
+*
+*      MESSAGES
+*
+MSG1     FCB    $D,$A
+             IFNE   LONG
+             FCC    "B2716/MK2716 PROM PROGRAMMER 1.2"
+             ENDC
+             IFEQ   LONG
+             FCC    "B2716/MK2716 PROM PROGRAMMER 1.2L"
+             ENDC
+             FCB    $D,$A
+             FCC    "WRITTEN BY K.ROWLAND 1979"
+MSG3     FCB    $D,$A,$A
+             FCC    "STARTING ADDRESS? $"
+             FCB    $4
+MSG2     FCB    $D,$A
+             FCC    "****** PROM ERROR ********"
+             FCB    $D,$A,4
+*
+*        Ram storage varibles
+*
+MEMADD RMB    2
+PROMAD RMB    2
+TRIES   RMB    1
+TEMPX   RMB    2
+             BSZ    20       Save room for stack
+*
+*        This is an example of how to use the B2716 PROM
+*        Programmer:
+*
+*      1.   Use PROMPROG to load program.  Program must be
+*        loaded above the PROM PROGRAMMER Program.
+*
+*            EXAMPLE:   =PROMPROG cr
+*                          
+*                       MDOS PROM PROGRAMMER 2.11
+*                       COPYRIGHT MOTOROLA 1977
+*               
+*                       P FILE <program name>,<load offset> cr
+*
+*      2.   Return to MDOS with the DISK command
+*
+*                       P DISK cr
+*
+*      3.   Call up the 2716 Programmer.
+*
+*                       =B2716
+*
+*                       B2716/MK2716 PROM PROGRAMMER 1.2
+*                       WRITTEN BY K.ROWLAND 1979
+*
+*                       STARTING ADDRESS? $
+*
+*      4.   Now insert your PROM into the PP1 Module. IMPORTANT:
+*        Don't insert PROM before calling the B2716 Program.
+*        The program must initialize the PIA's before the PROM
+*        is inserted.  The PROMPROG command set-up the PIA's for
+*        the PP2 module, which turns on the POWER to the PROM.
+*
+*
+*      5.   Give the Prom Programmer commands by giving the
+*        starting address of a 2k byte block of memory and
+*        then a command letter. P for Program, V for Verify,
+*        R for read.
+*
+*                       STARTING ADDRESS? $<address>P
+*
+*                       STARTING ADDRESS? $<address>V
+*
+*                       STARTING ADDRESS? $<address>R
+*
+*      6.  To QUIT type "Q" for the Address.
+*
+*                       STARTING ADDRESS? $Q
+*
+*                       =
+             END
+
+

@@ -1,0 +1,136 @@
+
+       TTL REAL TIME CORRELATOR 
+       ORG $0000  
+       OPT LLE=120
+*      
+*                 CLIP CORRELATOR  
+*                   (REAL TIME)
+*      
+*       REAL TIME CORRELATOR WITH 32 TIME DELAY CHANNELS   
+*       REQUIRES TRACKING D-A CONVERTERS ON THE PIA PORTS  
+*       OR LATCHED DIGITAL RAMP CONVERTERS (IF THEY RAMP 
+*       MUCH FASTER THAN THE SAMPLING FREQUENCY) 
+*      
+*       OUTPUT AREA $00E0 TO $00FF 
+*       DELAY STORE $00C0 TO $00DF 
+*      
+*       PIA ASSUMED BLANKED BY JBUG
+*       PIA AT 8004-7  
+*      
+*       17TH MAY 1978                     COLIN I'ANSON
+*      
+*******************************************
+*      RUNNING DETAILS FOR THE MOTOROLA D2 KIT * 
+*                                              * 
+*        (ALL NUMBERS ENTERED IN HEX)          * 
+*                                              * 
+*      1. SET THE CLIP LEVEL $0000             * 
+*      2. ENTER THE NUMBER OF DATA SAMPLES AT  * 
+*         $0001 TO $0002                       * 
+*      3. ENTER THE END OF RUN DELAY IN        * 
+*         $0003 AND $0004                      * 
+*      4. TYPE $0100 THEN GO                   * 
+*      5. WAIT FOR ABOUT ONE SECOND            * 
+*      6. PRESS E                              * 
+*      7. PRESS G AT THE START OF THE SAMPLE   * 
+*                                              * 
+*                    NOTE                      * 
+*       IN ORDER TO INITIALISE THE PROGRAM     * 
+*      DATA DELAY STORE AREA, PERFORM A DUMMY  * 
+*      RUN, AFTER LOADING THE PROGRAM FOR THE  * 
+*      FIRST TIME. ALSO DO A DUMMY RUN IF ANY  * 
+*      EXTERNAL PARAMETERS OF THE SYSTEM ARE   * 
+*      VARIED BETWEEN RUNS E.G.SIGNAL GAIN.    * 
+*                                              * 
+*******************************************
+CLIP    RMB 1 
+COUNT  RMB 2 
+*       ONE COUNT FOR EACH PAIR OF DATA SAMPLES
+*       128=$80
+DELAY  RMB 2 
+BUF      RMB 2 
+ESREG  EQU $00BF 
+DLY      EQU $E0E0 
+       ORG $0100
+*      
+*       FIRST STAGE TO BLANK THE OUTPUT AREA AND SET THE INTERRUPT 
+*      
+            SEI            SET THE INTERRUPT MASK 
+            INC COUNT 
+            LDX #$00BF
+LOOP    CLR 0,X 
+            INX 
+            CPX #$0100  
+            BNE LOOP
+            LDX #START
+            STX $A000 
+            CLI 
+            WAI 
+*      
+*       START THE REAL TIME SECTION
+*      
+START  SEI              AVOID SWITCH BOUNCE    
+*      
+*       ENTER THE DATA 
+*      
+STURT  NOP 
+            NOP 
+            NOP 
+            NOP 
+            NOP 
+            NOP 
+            NOP 
+            NOP              TO CORRECT PHASING 
+STERT  LDA A $8004 
+            LDA B $8006 
+*      
+*       CLIPPING SEQUENCE
+*      
+            CMP A CLIP
+            BHI NEXT1 
+            LDA A #$00
+            BRA END1
+NEXT1  LDA A #$01
+            NOP 
+            NOP 
+END1    CMP B CLIP
+            BHI NEXT2 
+            LDA B #$00
+            BRA DNE 
+NEXT2  LDA B #$01  
+            NOP 
+            NOP 
+*      
+*       DELAY STORE AND COMPARISONS
+*      
+DNE      LDX #$00DE  
+            STA A ESREG 
+SHIFT  LDA A 0,X 
+            STA A 1,X 
+            CBA 
+            BNE LAT 
+            INC $21,X           INC THE OUTPUT AREA 
+            BRA NTEX
+LAT      NOP              DUMMY STATEMENTS TO  
+            TST 0,X          CORRECT THE PHASEING   
+            NOP 
+NTEX    DEX 
+            CPX #$00BE  
+            BNE SHIFT 
+*      
+*       END OF SEQUENCE HOUSE KEEPING
+*      
+OUT      LDX DELAY        * THESE INSTRUCTIONS MUST
+BACK    DEX              * BE OMITTED FOR THE SAMPLING    
+            BNE BACK         * RATE TO BE A MAXIMUM.  
+            DEC COUNT+1      ! IF SO LABLE THIS OUT ! 
+            BNE STURT 
+            LDA A #$FF
+            STA A COUNT+1 
+            DEC COUNT 
+            BNE STERT 
+            SWI 
+            END 
+
+
+

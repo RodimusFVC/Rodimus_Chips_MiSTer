@@ -395,7 +395,8 @@ U(sq='CONT')
 L('IMML')
 U(b=('NPE',), alu=('PASS', 'IRC', 'ZERO', 'IMH', 'WORD'))
 U()
-U(b=('NPE',), alu=('PASS', 'IRC', 'ZERO', 'IM', 'WORD'))
+L('IMML_3')     # 2026-11-26 (FD1094 events): a name only, no word changes - m68ksv_eu ev_cmp marks the start of this word
+U(b=('NPE',), alu=('PASS', 'IRC', 'ZERO', 'IM', 'WORD'))     # (CMPI.L #imm,Dn: the read after the immediate, MAME o#w1)
 U(sq='CONT')
 
 ea_read_set('RDW', False)
@@ -2007,6 +2008,9 @@ def emit_pkg():
     o.append('localparam logic [10:0] UA_SKIP = 11\'d%d;\n' % (SKIPV,))
     o.append('localparam logic [10:0] UA_BCC_S = 11\'d%d, UA_BCC_W = 11\'d%d, UA_BSR_S = 11\'d%d, UA_BSR_W = 11\'d%d;\n'
              % (LABELS['BCC_S'], LABELS['BCC_W'], LABELS['BSR_S'], LABELS['BSR_W']))
+    # 2026-11-26: the FD1094 event words (m68ksv_eu ev_cmp / ev_rte), named only - their ROM words are unchanged
+    o.append('localparam logic [10:0] UE0_CMPL = 11\'d%d, UE0_RTE = 11\'d%d;   // FD1094 events, 68000-family ROM\n'
+             % (LABELS['IMML_3'], LABELS['RTE']))
     for i, k in enumerate(KINDS):
         o.append('localparam logic [3:0] K_%s = 4\'d%d;\n' % (k, i))
     for i, k in enumerate(K3):
@@ -2047,6 +2051,8 @@ def emit_pkg10():
     o = ['// 68010 ROM set\n', 'localparam int UW10 = %d;\n' % UW]
     for k in UA10_EXPORT:
         o.append('localparam logic [10:0] U10_%s = 11\'d%d;\n' % (k, LABELS[k]))
+    o.append('localparam logic [10:0] UE10_CMPL = 11\'d%d, UE10_RTE = 11\'d%d;   // FD1094 events (2026-11-26)\n'
+             % (LABELS['IMML_3'], LABELS['RTE10']))
     o.append(emit_umask())
     return ''.join(o)
 
@@ -2361,6 +2367,8 @@ def emit_pkg20():
     o = ['// 68020 ROM set\n', 'localparam int UW20 = %d;\n' % UW]
     for k in UA20_EXPORT:
         o.append('localparam logic [10:0] U20_%s = 11\'d%d;\n' % (k, LABELS[k]))
+    o.append('localparam logic [10:0] UE20_CMPL = 11\'d%d, UE20_RTE = 11\'d%d;   // FD1094 events (2026-11-26)\n'
+             % (LABELS['IMML_3'], LABELS['RTE20']))
     o.append('localparam logic [7:0] CLS20_ILL = 8\'d%d, CLS20_BCC = 8\'d%d, CLS20_BSR = 8\'d%d, CLS20_TRAPCC = 8\'d%d;\n'
              % (CLSN['ILL'], CLSN['BCC'], CLSN['BSR'], CLSN['TRAPCC20']))
     o.append(emit_umask())

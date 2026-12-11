@@ -1,0 +1,767 @@
+page,opcode,mnemonic,mode,emu_cycles,emu_cycles_cc0F,native_cycles,native_cycles_cc0F,note
+0,00,NEG,dir,6,6,4,4,
+0,01,OIM,imm+dir,7,7,6,6,
+0,02,AIM,imm+dir,7,7,6,6,
+0,03,COM,dir,6,6,4,4,
+0,04,LSR,dir,6,6,4,4,
+0,05,EIM,imm+dir,7,7,6,6,
+0,06,ROR,dir,6,6,4,4,
+0,07,ASR,dir,6,6,4,4,
+0,08,ASL,dir,6,6,4,4,
+0,09,ROL,dir,6,6,4,4,
+0,0A,DEC,dir,6,6,5,5,
+0,0B,TIM,imm+dir,7,7,6,6,
+0,0C,INC,dir,6,6,5,5,
+0,0D,TST,dir,6,6,4,4,
+0,0E,JMP,dir,3,3,2,2,
+0,0F,CLR,dir,6,6,5,5,
+0,12,NOP,inh,2,2,1,1,
+0,13,SYNC,inh,2,2,2,2,first step only (then waits)
+0,14,SEXW,inh,1,1,1,1,
+0,15,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,16,LBRA,lrel,5,5,4,4,
+0,17,LBSR,lrel,9,9,7,7,
+0,18,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,19,DAA,inh,2,2,1,1,
+0,1A,ORCC,imm,3,3,2,2,
+0,1B,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,1C,ANDCC,imm,3,3,2,2,
+0,1D,SEX,inh,2,2,1,1,
+0,1E,EXG,inh,8,8,5,5,
+0,1F,TFR,inh,6,6,4,4,
+0,20,BRA,rel,3,3,3,3,
+0,21,BRN,rel,3,3,3,3,
+0,22,BHI,rel,3,3,3,3,
+0,23,BLS,rel,3,3,3,3,
+0,24,BCC,rel,3,3,3,3,
+0,25,BCS,rel,3,3,3,3,
+0,26,BNE,rel,3,3,3,3,
+0,27,BEQ,rel,3,3,3,3,
+0,28,BVC,rel,3,3,3,3,
+0,29,BVS,rel,3,3,3,3,
+0,2A,BPL,rel,3,3,3,3,
+0,2B,BMI,rel,3,3,3,3,
+0,2C,BGE,rel,3,3,3,3,
+0,2D,BLT,rel,3,3,3,3,
+0,2E,BGT,rel,3,3,3,3,
+0,2F,BLE,rel,3,3,3,3,
+0,30,LEAX,idx,4,4,4,4,
+0,31,LEAY,idx,4,4,4,4,
+0,32,LEAS,idx,4,4,4,4,
+0,33,LEAU,idx,4,4,4,4,
+0,34,PSHS,inh,5,5,4,4,
+0,35,PULS,inh,5,5,4,4,
+0,36,PSHU,inh,5,5,4,4,
+0,37,PULU,inh,5,5,4,4,
+0,38,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,39,RTS,inh,5,5,4,4,
+0,3A,ABX,inh,3,3,1,1,
+0,3B,RTI,inh,6,6,6,6,stack frame all 0 -> E=0; E=1 frame adds 9
+0,3C,CWAI,inh,16,16,18,18,first step only (then waits)
+0,3D,MUL,inh,11,11,10,10,
+0,3E,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,3F,SWI,inh,19,19,21,21,
+0,40,NEGA,inh,2,2,1,1,
+0,41,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,42,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,43,COMA,inh,2,2,1,1,
+0,44,LSRA,inh,2,2,1,1,
+0,45,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,46,RORA,inh,2,2,1,1,
+0,47,ASRA,inh,2,2,1,1,
+0,48,ASLA,inh,2,2,1,1,
+0,49,ROLA,inh,2,2,1,1,
+0,4A,DECA,inh,2,2,1,1,
+0,4B,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,4C,INCA,inh,2,2,1,1,
+0,4D,TSTA,inh,2,2,1,1,
+0,4E,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,4F,CLRA,inh,2,2,1,1,
+0,50,NEGB,inh,2,2,1,1,
+0,51,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,52,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,53,COMB,inh,2,2,1,1,
+0,54,LSRB,inh,2,2,1,1,
+0,55,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,56,RORB,inh,2,2,1,1,
+0,57,ASRB,inh,2,2,1,1,
+0,58,ASLB,inh,2,2,1,1,
+0,59,ROLB,inh,2,2,1,1,
+0,5A,DECB,inh,2,2,1,1,
+0,5B,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,5C,INCB,inh,2,2,1,1,
+0,5D,TSTB,inh,2,2,1,1,
+0,5E,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,5F,CLRB,inh,2,2,1,1,
+0,60,NEG,idx,6,6,5,5,
+0,61,OIM,imm+idx,8,8,8,8,
+0,62,AIM,imm+idx,8,8,8,8,
+0,63,COM,idx,6,6,5,5,
+0,64,LSR,idx,6,6,5,5,
+0,65,EIM,imm+idx,8,8,8,8,
+0,66,ROR,idx,6,6,5,5,
+0,67,ASR,idx,6,6,5,5,
+0,68,ASL,idx,6,6,5,5,
+0,69,ROL,idx,6,6,5,5,
+0,6A,DEC,idx,6,6,6,6,
+0,6B,TIM,imm+idx,8,8,8,8,
+0,6C,INC,idx,6,6,6,6,
+0,6D,TST,idx,6,6,5,5,
+0,6E,JMP,idx,3,3,3,3,
+0,6F,CLR,idx,6,6,6,6,
+0,70,NEG,ext,7,7,5,5,
+0,71,OIM,imm+ext,8,8,7,7,
+0,72,AIM,imm+ext,8,8,7,7,
+0,73,COM,ext,7,7,5,5,
+0,74,LSR,ext,7,7,5,5,
+0,75,EIM,imm+ext,8,8,7,7,
+0,76,ROR,ext,7,7,5,5,
+0,77,ASR,ext,7,7,5,5,
+0,78,ASL,ext,7,7,5,5,
+0,79,ROL,ext,7,7,5,5,
+0,7A,DEC,ext,7,7,6,6,
+0,7B,TIM,imm+ext,8,8,7,7,
+0,7C,INC,ext,7,7,6,6,
+0,7D,TST,ext,7,7,5,5,
+0,7E,JMP,ext,4,4,3,3,
+0,7F,CLR,ext,7,7,6,6,
+0,80,SUBA,imm,2,2,2,2,
+0,81,CMPA,imm,2,2,2,2,
+0,82,SBCA,imm,2,2,2,2,
+0,83,SUBD,imm,4,4,3,3,
+0,84,ANDA,imm,2,2,2,2,
+0,85,BITA,imm,2,2,2,2,
+0,86,LDA,imm,2,2,2,2,
+0,87,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,88,EORA,imm,2,2,2,2,
+0,89,ADCA,imm,2,2,2,2,
+0,8A,ORA,imm,2,2,2,2,
+0,8B,ADDA,imm,2,2,2,2,
+0,8C,CMPX,imm,4,4,3,3,
+0,8D,BSR,rel,7,7,6,6,
+0,8E,LDX,imm,3,3,3,3,
+0,8F,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,90,SUBA,dir,4,4,3,3,
+0,91,CMPA,dir,4,4,3,3,
+0,92,SBCA,dir,4,4,3,3,
+0,93,SUBD,dir,6,6,4,4,
+0,94,ANDA,dir,4,4,3,3,
+0,95,BITA,dir,4,4,3,3,
+0,96,LDA,dir,4,4,3,3,
+0,97,STA,dir,4,4,3,3,
+0,98,EORA,dir,4,4,3,3,
+0,99,ADCA,dir,4,4,3,3,
+0,9A,ORA,dir,4,4,3,3,
+0,9B,ADDA,dir,4,4,3,3,
+0,9C,CMPX,dir,6,6,4,4,
+0,9D,JSR,dir,7,7,6,6,
+0,9E,LDX,dir,5,5,4,4,
+0,9F,STX,dir,5,5,4,4,
+0,A0,SUBA,idx,4,4,4,4,
+0,A1,CMPA,idx,4,4,4,4,
+0,A2,SBCA,idx,4,4,4,4,
+0,A3,SUBD,idx,6,6,5,5,
+0,A4,ANDA,idx,4,4,4,4,
+0,A5,BITA,idx,4,4,4,4,
+0,A6,LDA,idx,4,4,4,4,
+0,A7,STA,idx,4,4,4,4,
+0,A8,EORA,idx,4,4,4,4,
+0,A9,ADCA,idx,4,4,4,4,
+0,AA,ORA,idx,4,4,4,4,
+0,AB,ADDA,idx,4,4,4,4,
+0,AC,CMPX,idx,6,6,5,5,
+0,AD,JSR,idx,7,7,6,6,
+0,AE,LDX,idx,5,5,5,5,
+0,AF,STX,idx,5,5,5,5,
+0,B0,SUBA,ext,5,5,4,4,
+0,B1,CMPA,ext,5,5,4,4,
+0,B2,SBCA,ext,5,5,4,4,
+0,B3,SUBD,ext,7,7,5,5,
+0,B4,ANDA,ext,5,5,4,4,
+0,B5,BITA,ext,5,5,4,4,
+0,B6,LDA,ext,5,5,4,4,
+0,B7,STA,ext,5,5,4,4,
+0,B8,EORA,ext,5,5,4,4,
+0,B9,ADCA,ext,5,5,4,4,
+0,BA,ORA,ext,5,5,4,4,
+0,BB,ADDA,ext,5,5,4,4,
+0,BC,CMPX,ext,7,7,5,5,
+0,BD,JSR,ext,8,8,7,7,
+0,BE,LDX,ext,6,6,5,5,
+0,BF,STX,ext,6,6,5,5,
+0,C0,SUBB,imm,2,2,2,2,
+0,C1,CMPB,imm,2,2,2,2,
+0,C2,SBCB,imm,2,2,2,2,
+0,C3,ADDD,imm,4,4,3,3,
+0,C4,ANDB,imm,2,2,2,2,
+0,C5,BITB,imm,2,2,2,2,
+0,C6,LDB,imm,2,2,2,2,
+0,C7,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,C8,EORB,imm,2,2,2,2,
+0,C9,ADCB,imm,2,2,2,2,
+0,CA,ORB,imm,2,2,2,2,
+0,CB,ADDB,imm,2,2,2,2,
+0,CC,LDD,imm,3,3,3,3,
+0,CD,LDQ,imm,5,5,5,5,
+0,CE,LDU,imm,3,3,3,3,
+0,CF,ILLEGAL,inh,19,19,21,21,illegal-instruction trap via $FFF0
+0,D0,SUBB,dir,4,4,3,3,
+0,D1,CMPB,dir,4,4,3,3,
+0,D2,SBCB,dir,4,4,3,3,
+0,D3,ADDD,dir,6,6,4,4,
+0,D4,ANDB,dir,4,4,3,3,
+0,D5,BITB,dir,4,4,3,3,
+0,D6,LDB,dir,4,4,3,3,
+0,D7,STB,dir,4,4,3,3,
+0,D8,EORB,dir,4,4,3,3,
+0,D9,ADCB,dir,4,4,3,3,
+0,DA,ORB,dir,4,4,3,3,
+0,DB,ADDB,dir,4,4,3,3,
+0,DC,LDD,dir,5,5,4,4,
+0,DD,STD,dir,5,5,4,4,
+0,DE,LDU,dir,5,5,4,4,
+0,DF,STU,dir,5,5,4,4,
+0,E0,SUBB,idx,4,4,4,4,
+0,E1,CMPB,idx,4,4,4,4,
+0,E2,SBCB,idx,4,4,4,4,
+0,E3,ADDD,idx,6,6,5,5,
+0,E4,ANDB,idx,4,4,4,4,
+0,E5,BITB,idx,4,4,4,4,
+0,E6,LDB,idx,4,4,4,4,
+0,E7,STB,idx,4,4,4,4,
+0,E8,EORB,idx,4,4,4,4,
+0,E9,ADCB,idx,4,4,4,4,
+0,EA,ORB,idx,4,4,4,4,
+0,EB,ADDB,idx,4,4,4,4,
+0,EC,LDD,idx,5,5,5,5,
+0,ED,STD,idx,5,5,5,5,
+0,EE,LDU,idx,5,5,5,5,
+0,EF,STU,idx,5,5,5,5,
+0,F0,SUBB,ext,5,5,4,4,
+0,F1,CMPB,ext,5,5,4,4,
+0,F2,SBCB,ext,5,5,4,4,
+0,F3,ADDD,ext,7,7,5,5,
+0,F4,ANDB,ext,5,5,4,4,
+0,F5,BITB,ext,5,5,4,4,
+0,F6,LDB,ext,5,5,4,4,
+0,F7,STB,ext,5,5,4,4,
+0,F8,EORB,ext,5,5,4,4,
+0,F9,ADCB,ext,5,5,4,4,
+0,FA,ORB,ext,5,5,4,4,
+0,FB,ADDB,ext,5,5,4,4,
+0,FC,LDD,ext,6,6,5,5,
+0,FD,STD,ext,6,6,5,5,
+0,FE,LDU,ext,6,6,5,5,
+0,FF,STU,ext,6,6,5,5,
+10,00,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,01,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,02,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,03,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,04,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,05,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,06,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,07,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,08,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,09,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,0F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,10,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,11,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,12,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,13,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,14,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,15,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,16,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,17,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,18,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,19,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,1F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,20,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,21,LBRN,lrel,5,5,5,5,
+10,22,LBHI,lrel,6,5,5,5,
+10,23,LBLS,lrel,5,6,5,5,
+10,24,LBCC,lrel,6,5,5,5,
+10,25,LBCS,lrel,5,6,5,5,
+10,26,LBNE,lrel,6,5,5,5,
+10,27,LBEQ,lrel,5,6,5,5,
+10,28,LBVC,lrel,6,5,5,5,
+10,29,LBVS,lrel,5,6,5,5,
+10,2A,LBPL,lrel,6,5,5,5,
+10,2B,LBMI,lrel,5,6,5,5,
+10,2C,LBGE,lrel,6,6,5,5,
+10,2D,LBLT,lrel,5,5,5,5,
+10,2E,LBGT,lrel,6,5,5,5,
+10,2F,LBLE,lrel,5,6,5,5,
+10,30,ADDR,rr,5,5,4,4,
+10,31,ADCR,rr,5,5,4,4,
+10,32,SUBR,rr,5,5,4,4,
+10,33,SBCR,rr,5,5,4,4,
+10,34,ANDR,rr,4,4,4,4,
+10,35,ORR,rr,4,4,4,4,
+10,36,EORR,rr,4,4,4,4,
+10,37,CMPR,rr,5,5,4,4,
+10,38,PSHSW,inh,6,6,6,6,
+10,39,PULSW,inh,7,7,7,7,
+10,3A,PSHUW,inh,6,6,6,6,
+10,3B,PULUW,inh,7,7,7,7,
+10,3C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,3D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,3E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,3F,SWI2,inh,20,20,22,22,
+10,40,NEG,inh,3,3,2,2,
+10,41,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,42,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,43,COM,inh,3,3,2,2,
+10,44,LSR,inh,3,3,2,2,
+10,45,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,46,ROR,inh,3,3,2,2,
+10,47,ASR,inh,3,3,2,2,
+10,48,ASL,inh,3,3,2,2,
+10,49,ROL,inh,3,3,2,2,
+10,4A,DEC,inh,3,3,2,2,
+10,4B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,4C,INC,inh,3,3,2,2,
+10,4D,TST,inh,3,3,2,2,
+10,4E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,4F,CLR,inh,3,3,2,2,
+10,50,NEGW,inh,3,3,2,2,
+10,51,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,52,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,53,COMW,inh,3,3,2,2,
+10,54,LSRW,inh,3,3,2,2,
+10,55,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,56,RORW,inh,3,3,2,2,
+10,57,ASRW,inh,3,3,2,2,
+10,58,ASLW,inh,3,3,2,2,
+10,59,ROLW,inh,3,3,2,2,
+10,5A,DECW,inh,3,3,2,2,
+10,5B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,5C,INCW,inh,3,3,2,2,
+10,5D,TSTW,inh,3,3,2,2,
+10,5E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,5F,CLRW,inh,3,3,2,2,
+10,60,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,61,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,62,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,63,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,64,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,65,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,66,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,67,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,68,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,69,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,6F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,70,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,71,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,72,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,73,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,74,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,75,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,76,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,77,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,78,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,79,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,7F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,80,SUBW,imm,5,5,4,4,
+10,81,CMPW,imm,5,5,4,4,
+10,82,SBCD,imm,5,5,4,4,
+10,83,CMPD,imm,5,5,4,4,
+10,84,ANDD,imm,4,4,4,4,
+10,85,BITD,imm,4,4,4,4,
+10,86,LDW,imm,4,4,4,4,
+10,87,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,88,EORD,imm,4,4,4,4,
+10,89,ADCD,imm,5,5,4,4,
+10,8A,ORD,imm,4,4,4,4,
+10,8B,ADDW,imm,5,5,4,4,
+10,8C,CMPY,imm,5,5,4,4,
+10,8D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,8E,LDY,imm,4,4,4,4,
+10,8F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,90,SUBW,dir,7,7,5,5,
+10,91,CMPW,dir,7,7,5,5,
+10,92,SBCD,dir,7,7,5,5,
+10,93,CMPD,dir,7,7,5,5,
+10,94,ANDD,dir,6,6,5,5,
+10,95,BITD,dir,6,6,5,5,
+10,96,LDW,dir,6,6,5,5,
+10,97,STW,dir,6,6,5,5,
+10,98,EORD,dir,6,6,5,5,
+10,99,ADCD,dir,7,7,5,5,
+10,9A,ORD,dir,6,6,5,5,
+10,9B,ADDW,dir,7,7,5,5,
+10,9C,CMPY,dir,7,7,5,5,
+10,9D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,9E,LDY,dir,6,6,5,5,
+10,9F,STY,dir,6,6,5,5,
+10,A0,SUBW,idx,7,7,6,6,
+10,A1,CMPW,idx,7,7,6,6,
+10,A2,SBCD,idx,7,7,6,6,
+10,A3,CMPD,idx,7,7,6,6,
+10,A4,ANDD,idx,6,6,6,6,
+10,A5,BITD,idx,6,6,6,6,
+10,A6,LDW,idx,6,6,6,6,
+10,A7,STW,idx,6,6,6,6,
+10,A8,EORD,idx,6,6,6,6,
+10,A9,ADCD,idx,7,7,6,6,
+10,AA,ORD,idx,6,6,6,6,
+10,AB,ADDW,idx,7,7,6,6,
+10,AC,CMPY,idx,7,7,6,6,
+10,AD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,AE,LDY,idx,6,6,6,6,
+10,AF,STY,idx,6,6,6,6,
+10,B0,SUBW,ext,8,8,6,6,
+10,B1,CMPW,ext,8,8,6,6,
+10,B2,SBCD,ext,8,8,6,6,
+10,B3,CMPD,ext,8,8,6,6,
+10,B4,ANDD,ext,7,7,6,6,
+10,B5,BITD,ext,7,7,6,6,
+10,B6,LDW,ext,7,7,6,6,
+10,B7,STW,ext,7,7,6,6,
+10,B8,EORD,ext,7,7,6,6,
+10,B9,ADCD,ext,8,8,6,6,
+10,BA,ORD,ext,7,7,6,6,
+10,BB,ADDW,ext,8,8,6,6,
+10,BC,CMPY,ext,8,8,6,6,
+10,BD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,BE,LDY,ext,7,7,6,6,
+10,BF,STY,ext,7,7,6,6,
+10,C0,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C1,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C6,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C7,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,C9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,CA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,CB,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,CC,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,CD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,CE,LDS,imm,4,4,4,4,
+10,CF,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D0,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D1,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D6,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D7,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,D9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,DA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,DB,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,DC,LDQ,dir,8,8,7,7,
+10,DD,STQ,dir,8,8,7,7,
+10,DE,LDS,dir,6,6,5,5,
+10,DF,STS,dir,6,6,5,5,
+10,E0,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E1,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E6,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E7,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,E9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,EA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,EB,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,EC,LDQ,idx,8,8,8,8,
+10,ED,STQ,idx,8,8,8,8,
+10,EE,LDS,idx,6,6,6,6,
+10,EF,STS,idx,6,6,6,6,
+10,F0,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F1,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F6,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F7,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,F9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,FA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,FB,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+10,FC,LDQ,ext,9,9,8,8,
+10,FD,STQ,ext,9,9,8,8,
+10,FE,LDS,ext,7,7,6,6,
+10,FF,STS,ext,7,7,6,6,
+11,00,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,01,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,02,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,03,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,04,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,05,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,06,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,07,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,08,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,09,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,0F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,10,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,11,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,12,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,13,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,14,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,15,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,16,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,17,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,18,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,19,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,1F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,20,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,21,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,22,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,23,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,24,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,25,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,26,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,27,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,28,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,29,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,2F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,30,BAND,inh,10,10,9,9,
+11,31,BIAND,inh,10,10,9,9,
+11,32,BOR,inh,10,10,9,9,
+11,33,BIOR,inh,10,10,9,9,
+11,34,BEOR,inh,10,10,9,9,
+11,35,BIEOR,inh,10,10,9,9,
+11,36,LDBT,inh,10,10,9,9,
+11,37,STBT,inh,9,9,8,8,
+11,38,TFM,inh,6,6,6,6,W=0: no bytes moved (6 + 3 per byte)
+11,39,TFM,inh,6,6,6,6,W=0: no bytes moved (6 + 3 per byte)
+11,3A,TFM,inh,6,6,6,6,W=0: no bytes moved (6 + 3 per byte)
+11,3B,TFM,inh,6,6,6,6,W=0: no bytes moved (6 + 3 per byte)
+11,3C,BITMD,imm,3,3,3,3,
+11,3D,LDMD,imm,3,3,3,3,
+11,3E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,3F,SWI3,inh,20,20,22,22,
+11,40,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,41,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,42,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,43,COME,inh,3,3,2,2,
+11,44,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,45,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,46,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,47,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,48,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,49,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,4A,DECE,inh,3,3,2,2,
+11,4B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,4C,INCE,inh,3,3,2,2,
+11,4D,TSTE,inh,3,3,2,2,
+11,4E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,4F,CLRE,inh,3,3,2,2,
+11,50,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,51,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,52,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,53,COMF,inh,3,3,2,2,
+11,54,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,55,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,56,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,57,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,58,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,59,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,5A,DECF,inh,3,3,2,2,
+11,5B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,5C,INCF,inh,3,3,2,2,
+11,5D,TSTF,inh,3,3,2,2,
+11,5E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,5F,CLRF,inh,3,3,2,2,
+11,60,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,61,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,62,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,63,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,64,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,65,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,66,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,67,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,68,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,69,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,6F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,70,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,71,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,72,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,73,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,74,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,75,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,76,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,77,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,78,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,79,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7B,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7C,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7D,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7E,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,7F,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,80,SUBE,imm,3,3,3,3,
+11,81,CMPE,imm,3,3,3,3,
+11,82,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,83,CMPU,imm,5,5,4,4,
+11,84,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,85,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,86,LDE,imm,3,3,3,3,
+11,87,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,88,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,89,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,8A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,8B,ADDE,imm,3,3,3,3,
+11,8C,CMPS,imm,5,5,4,4,
+11,8D,DIVD,imm,44,44,47,47,
+11,8E,DIVQ,imm,45,45,48,48,
+11,8F,MULD,imm,4,4,4,4,
+11,90,SUBE,dir,5,5,4,4,
+11,91,CMPE,dir,5,5,4,4,
+11,92,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,93,CMPU,dir,7,7,5,5,
+11,94,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,95,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,96,LDE,dir,5,5,4,4,
+11,97,STE,dir,5,5,4,4,
+11,98,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,99,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,9A,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,9B,ADDE,dir,5,5,4,4,
+11,9C,CMPS,dir,7,7,5,5,
+11,9D,DIVD,dir,46,46,48,48,
+11,9E,DIVQ,dir,47,47,49,49,
+11,9F,MULD,dir,6,6,5,5,
+11,A0,SUBE,idx,5,5,5,5,
+11,A1,CMPE,idx,5,5,5,5,
+11,A2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,A3,CMPU,idx,7,7,6,6,
+11,A4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,A5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,A6,LDE,idx,5,5,5,5,
+11,A7,STE,idx,5,5,5,5,
+11,A8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,A9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,AA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,AB,ADDE,idx,5,5,5,5,
+11,AC,CMPS,idx,7,7,6,6,
+11,AD,DIVD,idx,46,46,49,49,
+11,AE,DIVQ,idx,47,47,50,50,
+11,AF,MULD,idx,6,6,6,6,
+11,B0,SUBE,ext,6,6,5,5,
+11,B1,CMPE,ext,6,6,5,5,
+11,B2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,B3,CMPU,ext,8,8,6,6,
+11,B4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,B5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,B6,LDE,ext,6,6,5,5,
+11,B7,STE,ext,6,6,5,5,
+11,B8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,B9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,BA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,BB,ADDE,ext,6,6,5,5,
+11,BC,CMPS,ext,8,8,6,6,
+11,BD,DIVD,ext,47,47,49,49,
+11,BE,DIVQ,ext,48,48,50,50,
+11,BF,MULD,ext,7,7,6,6,
+11,C0,SUBF,imm,3,3,3,3,
+11,C1,CMPF,imm,3,3,3,3,
+11,C2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C6,LDF,imm,3,3,3,3,
+11,C7,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,C9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,CA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,CB,ADDF,imm,3,3,3,3,
+11,CC,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,CD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,CE,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,CF,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D0,SUBF,dir,5,5,4,4,
+11,D1,CMPF,dir,5,5,4,4,
+11,D2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D6,LDF,dir,5,5,4,4,
+11,D7,STF,dir,5,5,4,4,
+11,D8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,D9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,DA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,DB,ADDF,dir,5,5,4,4,
+11,DC,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,DD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,DE,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,DF,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E0,SUBF,idx,5,5,5,5,
+11,E1,CMPF,idx,5,5,5,5,
+11,E2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E6,LDF,idx,5,5,5,5,
+11,E7,STF,idx,5,5,5,5,
+11,E8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,E9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,EA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,EB,ADDF,idx,5,5,5,5,
+11,EC,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,ED,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,EE,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,EF,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F0,SUBF,ext,6,6,5,5,
+11,F1,CMPF,ext,6,6,5,5,
+11,F2,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F3,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F4,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F5,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F6,LDF,ext,6,6,5,5,
+11,F7,STF,ext,6,6,5,5,
+11,F8,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,F9,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,FA,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,FB,ADDF,ext,6,6,5,5,
+11,FC,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,FD,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,FE,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0
+11,FF,ILLEGAL,inh,20,20,22,22,illegal-instruction trap via $FFF0

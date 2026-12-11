@@ -27,7 +27,8 @@ Ids 1-24 and their table rows are unchanged, so the old copy is a strict subset.
 ## Fleet copies
 
 - Identical: Sega82 (pool slot `sega_decrypt_0`, master type `sega_decrypt_i_t` / `_o_t`)
-- Different: SegaSystem1-2 (72c63226: ids 1-24 only; same rows, no 25-27; take this one on its next sync)
+- Identical: SegaSystem1-2 (pool slot `sega_decrypt_0`; standards pass 2026-12-01)
+- Different: -
 
 ## License
 

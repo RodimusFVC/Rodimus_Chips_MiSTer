@@ -68,7 +68,17 @@ module m68ksv #(
     output logic        DBEN_n,
     output logic        IPEND_n,
     output logic  [1:0] dbg_cacr,      // 68020 CACR (E, F) and CAAR (0 elsewhere)
-    output logic [31:0] dbg_caar
+    output logic [31:0] dbg_caar,
+    // FD1094 execution events (2026-11-26; README "FD1094 events"): one-clk strobes, each exactly once per executed
+    // instruction - never for a prefetched-and-discarded opcode or one preempted by an interrupt / trace / privilege /
+    // address-error exception; come one clk after the e0 that starts the instruction's marked micro-word, before that
+    // word's bus cycle puts out its address. Leave open when unused (no other behaviour depends on them)
+    output logic        ev_cmp,        // CMPI.L #imm,Dn executed: after the read of the immediate's low word, before the
+                                       // next read (the next opcode); MAME m68000 cmpild callback point
+    output logic  [2:0] cmp_reg,       // n of Dn, valid with ev_cmp
+    output logic [31:0] cmp_imm,       // the 32-bit immediate, valid with ev_cmp
+    output logic        ev_rte         // RTE executed (supervisor): at the start of RTE, before its stack reads; MAME rte
+                                       // callback point
 `ifdef M68KSV_TESTLOAD
     ,
     input  logic        tl_en,
@@ -168,6 +178,7 @@ always_ff @(posedge clk) begin
 end
 
 logic        bq_go, bq_byte, bq_lw, bq_rmc, bq_lock, b_abort, b_ghost, b_ghost_s2, b_dv, b_iack_av, b_iack_sp, b_berr, rsto, halted, stopped;
+logic        eu_ev_cmp, eu_ev_rte;
 logic  [2:0] bq_op;
 logic [31:0] b_addr;
 logic [15:0] b_dout, b_din;
@@ -181,7 +192,7 @@ m68ksv_eu #(.CPU(CPU), .RES(RES)) eu (
     .b_ghost(b_ghost), .b_ghost_s2(b_ghost_s2), .bq_go(bq_go), .bq_op(bq_op), .bq_byte(bq_byte), .bq_lw(bq_lw), .bq_rmc(bq_rmc), .bq_lock(bq_lock), .b_addr(b_addr), .b_dout(b_dout), .b_fc(b_fc),
     .b_abort(b_abort), .b_din(b_din), .b_dv(b_dv), .b_iack_av(b_iack_av), .b_iack_sp(b_iack_sp), .b_berr(b_berr),
     .ipl(ipl_i), .int_pend(int_pend), .int_lvl(int_lvl), .int_inl(int_inl), .bq_want(bq_want),
-    .rsto(rsto), .halted(halted), .stopped(stopped),
+    .rsto(rsto), .halted(halted), .stopped(stopped), .ev_cmp(eu_ev_cmp), .cmp_reg(cmp_reg), .cmp_imm(cmp_imm), .ev_rte(eu_ev_rte),
     .dbg_fin(dbg_fin), .dbg_upc(dbg_upc), .dbg_pc(dbg_pc), .dbg_sr(sr_w), .dbg_ir(dbg_ir), .dbg_irc(dbg_irc),
     .dbg_ra(dbg_ra), .dbg_rd(dbg_rd), .dbg_vbr(dbg_vbr), .dbg_sfc(dbg_sfc), .dbg_dfc(dbg_dfc),
     .cc_cacr(cc_cacr), .cc_clr(cc_clr), .cc_ce(cc_ce), .cc_idx(cc_idx), .dbg_cacr(dbg_cacr), .dbg_caar(dbg_caar)
@@ -252,5 +263,9 @@ assign FC        = b_fc;
 assign dbg_sr    = sr_w;
 assign RESET_n_o = ~rsto;
 assign HALT_n_o  = ~halted;
+// FD1094 events: none while reset is applied (the execution unit runs the e3 / e0 of a reset flush, fl_e0 above, whose
+// micro-word never executes)
+assign ev_cmp    = eu_ev_cmp && !rst;
+assign ev_rte    = eu_ev_rte && !rst;
 
 endmodule

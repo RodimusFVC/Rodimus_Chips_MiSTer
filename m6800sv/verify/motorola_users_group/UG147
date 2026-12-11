@@ -1,0 +1,1197 @@
+             NAM   FSM
+*      THIS IS A MOORE FINITE STATE MACHINE EMULATOR
+*      IT IS DRIVEN BY A STATE TABLE AS SHOWN IN THE
+*      EXAMPLE WHICH FOLLOWS ON PAGES 3 TO 7.
+*      THERE MUST BE AT LEAST ONE ROUTINE EXECUTED.
+*      IN EACH STATE
+*      THERE CAN BE CONDITIONAL OR UNCONDITIONAL BRANCHES
+*      OUT OF A STATE.
+*      THE ROUTINES WHICH TEST CONDITIONS MUST
+*      RETURN WITH A ZERO
+*      IN REGISTER B IF THE CONDITION IS TRUE. IF FALSE
+*      ANYTHING ELSE CAN BE IN REGISTER B.
+*      THE USER MUST DEFINE ALL EXECUTED AND CONDITIONAL
+*      ROUTINES.
+             ORG   $8000
+             OPT   LLE=120
+*      THIS IS THE START AT POWER UP
+START   LDS   #255         SET UP STACK POINTER
+*
+*      FINITE STATE MACHINE EMULATOR   (MOORE MACHINE)
+*
+             LDX   #S1          GET STATE ONE
+             STX   POINT3
+*      STATE OF STATE LOOP
+STLOOP LDA A 0,X          A GETS NUMBER OF ROUTINES
+             STA A ROUTNU       ROUTNU GETS NUMBER OF ROUTINES
+*      START OF ROUTINE EXECUTION LOOP.
+*      MUST DO AT LEAST ONE ROUTINE
+ROULOP BSR   INCPT3
+*
+             LDX   POINT3
+             LDX   0,X          GET ROUTINE ADDRESS
+*      NOW EXECUTE THE ROUTINE
+             JSR   0,X
+*      RETURNED, SO DECREMENT NUMBER OF ROUTINES
+             DEC   ROUTNU
+             BEQ   CONSTR
+             BSR   INCPT3
+             BRA   ROULOP
+*      HERE WHEN ROUTINE LOOP FINISHED
+*
+*      START OF CONDITION LOOP.  FIRST INCREMENT POINTER
+CONSTR BSR   INCPT3
+             BSR   INCPT3
+*      GET CONDITION NUMBER
+             LDX   POINT3
+             LDA A 0,X
+             STA A CONNUM       CONNUM IS CONDITION COUNTER
+*      CONDITION LOOP
+CONLOP TST   CONNUM       ARE THERE ANY
+             BEQ   NOCOND       MORE CONDITIONS
+*      YES! SO INCREMENT POINTER
+             BSR   INCPT3
+*      GET CONDITION ADDRESS
+             LDX   POINT3
+             LDX   0,X
+*      EXECUTE CONDITION
+             JSR   0,X
+*      RETURN. IF CONDITION IS TRUE B REG = 0
+*      IF FALSE THEN B REG NOT EQUAL 0
+             TSTB
+             BEQ   CONTRU
+*      HERE IF CONDITION FALSE
+             BSR   INCPT3
+             BSR   INCPT3
+             BSR   INCPT3
+*      DECREMENT CONDITION NUMBER
+             DEC CONNUM
+             BRA   CONLOP
+*      HERE WHEN CONDITION TRUE
+CONTRU BSR   INCPT3
+*      HERE IF UNCONDITIONAL
+NOCOND BSR   INCPT3
+*
+             LDX   POINT3
+             LDX   0,X          GET NEW STATE ADDRESS
+             STX   POINT3
+*      CONTINUE
+             JMP   STLOOP
+*      ROUTINE TO INCREMENT POINT3 BE ONE
+INCPT3 INC   POINT3+1     INCREMENT POINTER
+             BNE   *+5          THE POINTER IS
+             INC   POINT3       TWO BYTES
+             RTS
+POINT3 RMB   2            STORES LOCATION IN STATE TABLE
+ROUTNU RMB   1            NUMBER OF ROUTINES EXECUTED
+CONNUM RMB   1            NUMBER OF CONDITIONAL BRANCHES
+*      THE FOLLOWING IS GIVEN TO DEMONSTRATE HOW A FINITE
+*      STATE MACHINE IS WRITTEN UP FOR EMULATION BY THE
+*      PROGRAM.  THE FINITE STATE MACHINE USED FOR THE
+*      EXAMPLE HAS FOUR STATES.
+*         1) S1  (POWER UP)  WRITES INITIAL MESSAGE
+*                            JUMPS TO S2
+*         2) S2              ACCEPTS ONE DECIMAL DIGIT
+*                            IF EVEN GOES TO S3
+*                            IF ODD GOES TO S4
+*                            ELSE GOES TO S2
+*         3) S3              TYPES OUT EVEN MESSAGE
+*                            JUMPS TO S2
+*         4) S4              TYPES OUT ODD MESSAGE
+*                            JUMPS TO S2
+*
+*      THE FOLLOWING ARE THE ROUTINES NECESSARY
+*         1) PDATA           EXBUG ROUTINE TO PRINT
+*         2) INCHNX          ROUTINE TO INPUT ONE CHARACTER
+*         3) OUTODD          OUTPUT ODD MESSAGE
+*         4) OUTEVE          OUTPUT EVEN MESSAGE
+*         5) OUTIN           OUTPUT INPUT MESSAGE
+*         6) ODDQ            IS CHARACTER ODD ?
+*         7) EVENQ           IS CHARACTER EVEN ?
+*         8) POWER           POWER UP ROUTINE
+*         9) INCHNP          EXBUG ROUTINE TO INPUT
+*
+*      STATE TABLE
+*
+S1         FCB   1            NUMBER OF ROUTINES EXECUTED
+             FDB   POWER        
+             FCB   0            NUMBER OF CONDITIONAL BRANCHES
+             FDB   S2           LAST BRANCH IS UNCONDITIONAL
+*
+S2         FCB   2
+             FDB   OUTIN
+             FDB   INCHNX
+             FCB   2
+             FDB   EVENQ
+             FDB   S3
+             FDB   ODDQ
+             FDB   S4
+             FDB   S2           IF NOT EVEN OR ODD GET ANOTHER
+*
+S3         FCB   1
+             FDB   OUTEVE
+             FCB   0
+             FDB   S2
+*
+S4         FCB   1
+             FDB   OUTODD
+             FCB   0
+             FDB   S2
+*
+*      END OF STATE TABLE
+*
+*
+*
+*      START OF EXECUTE ROUTINES
+PDATA   EQU   $FA33        EXBUG ROUTINE
+INCHNP EQU   $FAA0        EXBUG ROUTINE
+CHAR     RMB   1
+*
+POWER   LDX   #POWERP
+             JSR   PDATA
+             RTS
+*
+OUTODD LDX   #ODDMES
+             JSR   PDATA
+             RTS
+*
+INCHNX JSR   INCHNP
+             STA A CHAR
+             RTS
+*
+OUTEVE LDX   #EVEMES
+             JSR   PDATA
+             RTS
+*
+OUTIN   LDX   #INMES
+             JSR   PDATA
+             RTS
+*
+ODDMES FCC   /DIGIT IS ODD/
+             FCB   $4
+*
+EVEMES FCC   /DIGIT IS EVEN/
+             FCB   $4
+*
+INMES   FCC   /INPUT DIGIT=/
+             FCB   4
+*
+POWERP FCC   /POWER UP COMPLETE/
+             FCB   4
+*
+*
+*
+*      CONDITION ROUTINES
+*
+*      TEST IF CHARACTER IS ODD
+ODDQ     LDA A CHAR         CHARACTER IS ASCII
+             CMP A #$31
+             BEQ   GOOD1
+             CMP A #$33
+             BEQ   GOOD1
+             CMP A #$35
+             BEQ   GOOD1
+             CMP A #$37
+             BEQ   GOOD1
+             CMP A #$39
+             BEQ   GOOD1
+             LDA B #1           NOT ODD
+             RTS
+GOOD1   CLRB
+             RTS
+*
+*      TEST OF CHARACTER IS EVEN
+*
+EVENQ   LDA A CHAR        CHARACTER IS ASCII
+             CMP A #$30
+             BEQ   GOOD2
+             CMP A #$32
+             BEQ   GOOD2
+             CMP A #$34
+             BEQ   GOOD2
+             CMP A #$36
+             BEQ   GOOD2
+             CMP A #$38
+             BEQ   GOOD2
+             LDA B #1          NOT EVEN
+             RTS
+GOOD2   CLR B             EVEN
+             RTS
+             END
+*            JMP   ADSP         GO TO ALPHA-NUMERIC DISPLAY
+*
+F25       CLR   FULL         RESET CARD IN FLAG
+F25A     JMP   ERROR
+*
+COL626 CLR   FULL         CLEAR CARD IN FLAG
+*
+             JMP   DR           GO TO DISPLAY REPEAT
+*
+INV27   JSR   NAKS         SENT A NEGATTIVE ACK.
+*       END OF CMD1
+*
+I4         JSR   ENCOMT       GET A CHARACTER
+             LDA B #1
+             STA B INVFLG       SET INVALID FLAG=1
+*      AFTER COMPARING CHAR WITH SUB ALL THE BRANCHES OUT OF I4
+*      ARE THE SAME AS THOSE OUT TO CMD1, EXCEPT THE INVALID BRANCH.
+*      THE INVALID CASE IS TAKEN CARE OF WITH THE INVALID FLAG (INVFLG).
+             CMP A #SUB
+             BEQ   INV27
+*
+             BRA   CMD1A        TEST THE SAME BRANCHES
+*
+*        THE ONE EXCEPTION IS THE INVALID CHARACTER
+INV35   CLR   FULL         CLEAR THE CARD IN FLAG
+             JMP   INV5         INV5 THE SAME
+**     END OF I4
+*
+**     END OF IDLE STATE EMULATION
+*
+**STARTOF FUNCTION KEY DISPLAY STATE EMULATION
+*
+FKD       LDA A #FKDLIT
+             STA A INDICT       SET THE LIGHTS
+             LDA A CHAR         GET KEY BACK
+             JSR   LOADFD       LOAD THE FUNCTION KEYS
+             JSR   ACKS         SEND AN ACKNOWLEDGE
+*      START OF F2
+F1         JSR   ENCOMT       GET CHAR
+*
+             CMP A #ESC
+             BEQ   CMD5         IF ESCAPE GO TO CMD5
+*
+             CMP A #SUB
+             BEQ   SUB37        IF SUB GO TO SUB37
+*      NONE OF THE ABOVE THEN INVALID
+             JSR   NAKS
+             BRA   F2           SEND A NEGATIVE ACK. GO TO F2
+*
+SUB37   JSR   ACKS
+             BRA   F1           SEND AN ACKNOWLEDGE. GO TO F1
+*END   OF F1
+*
+F2         JSR   ENCOMT       GET A CHARACTER
+             CMP A #ESC
+             BEQ   CMD5         IF ESCAPE GO TO CMD5
+*
+             CMP A #SUB
+             BEQ   SUB39        IF CHAR=SUB TO TO SUB39
+*      NONE OF THE ABOVE THEN INVALID
+INV40   JMP   INV5         INV5 THE SAME
+*
+SUB39   JSR   NAKS
+             BRA   F2           SEND A NEGATIVE ACK.  GO TO F2
+*      END OF F2
+*
+CMD5     JSR   ACKS
+             JSR   ENCOMT       GET A CHARACTER
+             CLR   INVFLG
+*
+             CMP A #SUB
+             BEQ   CMD5         IF CHAR=SUB GO TO CMD5
+CMD5A   CMP A #AA
+             BEQ   A42          IF CHAR=A GO TO A42
+*
+             CMP A #BB
+             BEQ   B43          IF CHAR=B GO TO B43
+*
+             CMP A #F
+             BEQ   F25A         IF CHAR=F GO TO F25A
+*      TEST FOR COLUMN 6
+             CMP A #$60
+             BLT   INVTS1
+             CMP A #$70
+             BLT   COL644       IF CHAR<$60 INVALID, IF BETWEEN $60 AND $70
+*                              INCLUSIVE THEN IN COLUMN 6
+*      TEST FOR COLUMN 7.  MUST BE LESS THAN $80
+             CMP A #$79
+             BLE   FKD          IF COLUMN 7 GO TO FKD
+*NONE  OF THE ABOVE THEN INVALID
+INVTS1 TST INVFLG
+             BNE   INV40        INVFLG=1 GO TO INV40 (THIS IS THE INVALID FOR
+*                               F3)
+*      THE FOLLOWING IS THE INVALID FOR CMD5.
+INV46   JSR   NAKS
+             BRA   F3           SEND A NEGATIVE ACKNOWLEDGE.  GO TO F3
+*
+A42       JMP   IDLE
+*
+B43       JSR   ACKS  
+             JMP   ADSP         SEND AN ACKNOWLEDGE. GO TO DISPLAY STATE
+*
+COL644 JMP   DR           GO TO DISPLAY REPEAT
+*       END OF CMD5
+*
+F3         JSR   ENCOMT       GET CHARACTER
+            LDA B #1
+             STA B INVFLG       SET INVALID FLAG=1
+*
+             CMP A #SUB
+             BEQ   SUB47
+             BRA   CMD5A
+*      ONLY INVALID BRANCH NOT THE SAME.
+SUB47   JSR   NAKS         SEND A NEGATIVE ACK.
+             BRA   F3
+*END   OF F3
+*
+**     END OF FUNCTION KEY DISPLAY STATE EMULATION
+*
+**     START OF DISPLAY REPEAT STATE EMULATION
+*
+DR         LDA A #DRLITE
+             STA A INDICT       SET THE LIGHTS
+             LDA A CHAR         GET REPEAT NUMBER BACK
+*      NOW FIND OUT IF THERE IS ROOM FOR THE CHARACTERS
+*       NOTE REPEAT NUMBER=0 MEANS LOAD 1 CHAR
+*            REPEAT NUMBER=1 MEANS LOAD 2 CHAR  ETC.
+*      SO REPEAT NUMBER <= (LENGTH-1) - CURSUR
+             AND A #%00001111   MASK OFF NUMBER
+R1         LDA B #LENGTH      GET LENGTH OF DISPLAY
+             DEC B              FORM  LENGTH-1
+             SUB B CURSUR       FIND (LENGTH-1)-CURSUR
+*NOW   IF REPEAT> (LENGTH-1)-CURSUR THEN ERROR (NOT ENOUGH ROOM)
+             CBA                COMPARE A(REPEAT) AND B(LENGTH-1-CURSUR)
+            BGT    INV40        A>B INVALID
+*      THE FOLLOWING IS EXECUTED IF THERE IS ENOUGH ROOM FOR THE CHARACTERS
+K55       STA A REPEAT       STORE REPEAT NUMBER
+             JSR   ACKS         SEND AN ACKNOWLEDGE
+*      END OF R1
+*      IN R2 TEST DATE TO SEE IF IT IS OK FOR DISPLAY
+*      DATA MUST BE BETWEEN $20 AND $5F INCLUSIVE
+R2         JSR   ENCOMT       GET DATA
+*
+             CMP A #$20
+             BLT   INV57
+             CMP A #$5F
+             BGT   INV57        IF DATA<$20 OR DATA>$5F THEN INVALID
+*ELSE  OK, SO SEND IT TO THE DISPLAY
+DATA58 LDX  CURSUR-1
+             STA A 0,X          STORE DATA
+             BRA   R3           GO TO R3
+*        HERE ON INVALID DATA
+INV57   JSR   NAKS         SEND A NEDGATIVE ACK.
+*
+*
+R7         JSR   ENCOMT       GET A CHARACTER
+             CMP A #SUB
+             BEQ   INV57        IF SUB THEN GO TO INV57
+*       TEST IF DATA INVALID OR VALID
+             CMP A #$20
+             BLT   INV56
+             CMP A #$5F
+             BGT   INV56        IF DATA<$20 OR DATA>$5F THEN INVALID
+             BRA   DATA58       GOOD DATA SO SEND IT TO THE DISPLAY
+INV56   JMP   INV40
+*       END OF R7
+*
+R3         INC CURSUR         INCREMENT THE CURSUR
+             DEC   REPEAT       DECREMENT THE REPEAT COUNT
+*
+R4         BGE   DATA58       REPEAT>=0 SO DISPLAY AGAIN
+*       THE FOLLOWING IS EXECUTED WHEN REPEAT<0. I.E. REPEAT DONE.
+K61       LDA A #PCK
+             JSR   SEND         SEND A PCK CHARACTER
+*       START OF EXIT FORM DISPLAY REPEAT
+R5         JSR   ENCOMT       GET A CHARACTER
+             CMP A #ESC
+             BEQ   CMD6         ID ESC THEN GO TO CMD6
+*
+             CMP A #SUB
+             BEQ K61            IF SUB THEN RETRANSMIT THE PCK CHAR
+*       NONE OF THE ABOVE THEN INVALID
+INV66   JSR   NAKS         SEND A NEGATIVE ACK.
+*      END OF R5
+R6         JSR ENCOMT         GET A CHARACTER
+*
+             CMP A #ESC
+             BEQ   CMD6         IS ESCAPE THEN GO TO CMD6
+*
+            CMP A #SUB
+            BEQ   INV66         IF SUB THEN GO TO INV66(RETRANSMIT)
+*       NONE OF THE ABOVE THEN FAULT
+             JMP   INV40        INV40 IS THE SAME
+*       END OF R6
+*
+CMD6     JSR   ACKS
+             JSR   ENCOMT       GET A CHARACTER
+             CLR INVFLG
+           CMP A #SUB
+             BEQ   CMD6         IF CHAR=SUB GO TO CMD6
+CMD6A   CMP A #AA
+             BNE   *+5
+             JMP   A42          IF CHAR=A GO TO A42
+*
+             CMP A #BB
+             BNE   *+5
+             JMP   B43          IF CHAR=B GO TO B43
+*
+             CMP A #D
+             BEQ   D73          IF CHAR=D GO TO D73
+*       
+             CMP A #F
+             BEQ   F75          IF CHAR=F GO TO F75
+*NOW   TEST FOR COLUMN 6
+             CMP A #$60
+             BLT    INVTS2
+             CMP A #$70
+             BGE   *+5
+             JMP   DR         IF COL6 GOTO DR,IF INV GOTO INVTST2
+*NOW   TEST FOR COLUMN 7
+             CMP A #$79
+             BLE   COL772       IF COL 7 GO TO COL772
+*NONE  OF THE ABOVE THEN INVALID
+INVTS2 TST INVFLG
+             BEQ   *+5
+             JMP   INV40
+INV76   JSR   NAKS          SEND A NEGATIVE ACK.
+             BRA   R8
+*
+D73       JMP   KB           GO TO KEY BOARD
+*
+F75       JMP   F25A
+*
+COL772 JMP   FKD
+*        END OF CMD6
+*
+R8         JSR   ENCOMT       GET A CHARACTER
+             LDA B #1
+             STA B INVFLG       SET INVALID FLAG=1
+*
+             CMP A #SUB
+             BEQ   INV76        IF SUB GO TO INV76(RETRANSMIT)
+*
+             BRA   CMD6A
+*
+*
+**END  OF DISPLAY REPEAT STATE EMULATION
+*
+**     START OF CARD/BADGE READ STATE EMULATION
+*      FIRST TEST CARD IN FLAG
+CB         LDA A #CBLITE
+             STA A INDICT       SET THE LIGHTS
+             TST   FULL
+             BNE   *+5
+             JMP   E79
+*      THE FOLLOWING IS EXECUTED IF CARD IS IN THE SEND BUFFER
+SEND80 CLR   COUNT3-1     INITIALIZE COUNTER
+             CLR   COUNT3        "       "
+             LDX   COUNT3-1    LOAD OFFSET
+ABC1     LDA A SNDBUF,X     GET CHARACTER
+             JSR   SEND         SEND IT
+             INC   COUNT3       INCREMENT OFFSET
+             LDX   COUNT3-1
+             CPX   #CARDL       IS IX = CARD LENGTH
+             BNE   ABC1         NO, NOT FINISHED
+*
+             CLR   FULL         YES, ALL TRANSMITTED.
+             BRA C3
+*      IF EMPTY YOU MUST ENABLE AND WAIT FOR CARD TO BE READ IN OR
+*       UNTIL YOU RECEIVE A COMMAND FROM THE CPU
+E79       JSR   ACKS         SEND AN ACKNOWLEDGE
+C1         CLR   FLAG         IF FLAG=1 NO INTERRUPT YET
+*      NOW ENABLE THE COMMUNICATIONS
+*      WAIT FOR INTERRUPT
+             LDA A #1
+             STA A CRDFLG       CARD NOW EXPECTED
+W11       TST FLAG
+             BEQ   W11
+             SEI                DISABLE THE M6800
+             CLR   CRDFLG       CARD NO LONGER EXPECTED
+*      ENABLE THE M6800
+             CLI
+*      TEST FLAG: FLAG=1 COMMUNICATIONS,FLAG=2 CARD READER, ELSE ERROR
+*
+             LDA B FLAG
+             CMP B #1
+             BEQ   B1A          IF FLAG =1 GO TO B1A
+*
+             CMP B #2
+             BEQ   B2A          IF FLAG=2 GO TO B2A
+*      ELSE INVALID
+INV83   JSR   NAKS   
+             BRA   C4           SEND A NEGATIVE ACK. GO TO C4
+*      HERE ON FLAG=1 WHICH MEANS CPU INTERRUPTED
+B1A       LDA A CHAR         GET A CHARACTER
+             CMP A #ESC
+             BEQ   CMD8
+             CMP A #SUB
+             BEQ   E79          IF SUB GO TO E79
+             BRA   INV83        NONE OF THE ABOVE THEN INVALID
+*HERE  ON FLAG=2 WHICH MEANS CARD READER INTERRUPTEDP
+B2A       INC FULL           SET CARD IN FLAG
+             JMP   CB
+*END   OF C1
+*
+C3         JSR   ENCOMT      GET CHARACTER
+             CMP A #ESC
+             BEQ   CMD8        IF ESCAPE GO TO CMD8
+             CMP A #SUB
+             BEQ SEND80        IF SUB GO TO SEND80(RETRANSMIT CARD
+*NONE  OF THE ABOVE THEN ERROR
+             BRA   INV83       INV83 THE SAME
+*END   OF C3
+*
+C4         JSR   ENCOMT       GET CHARACTER
+             CMP A #SUB
+             BEQ   INV83        IF SUB GO TO INV83
+*
+             CMP A #ESC 
+             BEQ   CMD8         IF ESCAPE GO TO CMD8
+*NONE  OF THE ABOVE THEN ERROR
+INV87   JMP   INV40
+*END   OF C4
+*
+CMD8     JSR   ACKS
+             JSR   ENCOMT       GET A TIMED CHARACTER
+             CLR   INVFLG
+             CMP A #SUB
+             BEQ   CMD8         IF CHAR=SUB GO TO CMD8
+CMD8A   CMP A #AA
+             BNE   *+5
+             JMP   A42
+*
+             CMP A #D
+             BNE   *+5
+             JMP   D73          IF CHAR=D GO TO D73
+*
+             CMP A #BB
+             BNE   *+5
+             JMP   SACKS        IF CHAR=B GO TO SACKS
+*
+             CMP A #F
+             BNE   *+5
+             JMP   ERROR        IF CHAR=F GO TO ERROR STATE
+*      CHECK FOR COL 6
+             CMP A #$60
+             BLT   INVTS9
+             CMP A #$70
+             BGE   *+5
+             JMP DR            IF COL6 GO TO DR
+*      TEST FOR COL 7
+             CMP A #$79
+             BGT   *+5
+             JMP FKD           IF COL 7 GO TO FKD
+*NONE  OF THE ABOVE THEN INVALID
+INVTS9 TST INVFLG
+             BEQ   *+5
+             JMP   INV40
+INV89   JSR NAKS           SEND A NEGATIVE ACK.
+*      END OF CMD8
+C5         JSR   ENCOMT       GET A CHARACTER
+             LDA B #1
+             STA B INVFLG
+*
+             CMP A #SUB
+             BEQ INV89          IF SUB GO TO INV89(RETRANSMIT)
+*CMD8A DESIDES ON THE REST OF THE BRANCHES
+             BRA   CMD8A
+*END   OF C5
+*
+*
+**END  OF CARD/BADGE STATE EMULATION
+*
+**     START OF ALPHA NUMERIC DISPLAY STATE EMULATION
+*
+ADSP     LDA A #ADLITE
+             STA A INDICT       LOAD THE LIGHTS
+             JSR   ENCOMT       GET A CHAR
+             CMP A #CR
+             BEQ   CR98         IF CHAR=CR GO TO CR98
+*
+             CMPA #LF
+             BEQ   LF97         IF CHAR=LF GO TO LF97
+*
+             CMP A #US
+             BEQ   US96         IF CHAR=US GO TO US96
+*
+             CMP A #SUB
+             BEQ   SACKS        IF SUB GO TO SACKS
+*
+             CMP A #SO
+             BEQ   SO102        IF SO GO TO SO102
+*
+             CMP A #ESC
+             BNE   *+5
+             JMP   CMD4         IF CHAR=ESC GO TO CMD4
+*      TEST IF DATA IS DISPLAYABLE
+*      DATA IS DISPLAYABLE IF BETWEN $20 AND $5F INCLUSIVE
+             CMP A #$20
+             BLT   INV99
+             CMP A #$5F
+             BGT   INV99        IF DATA<$20 OR DATE>$5F THEN INVALID
+*      EXECUTE THE FOLLOWING IF THE DATA IS GOOD
+DAT101 LDX   CURSUR-1    GET DISPLAY LOCATION
+             STA A 0,X          STORE DATA IN DISPLAY
+             JSR   ACKS         SEND AN ACKNOWLEDGE
+             INC CURSUR
+             BRA   D5
+*EXECUTEIF CARRAGE RETURN
+CR98     CLR   CURSUR
+SACKS   JSR   ACKS         CLEAR CURSUR, SEND AN ACKNOWLEDGE. GO TO ADSP
+             BRA   ADSP
+*      EXECUTE IF LINE FEED
+LF97     LDX   #BLKMES      LOAD START OF BLANK MESSAGE
+             JSR   DISPLY       DISPLAY BLANK MESSAGE
+             CLR   CURSUR       RESET THE CURSUR
+             BRA   SACKS
+*
+US96     INC   CURSUR       INCREMENT THE CURSUR
+             BRA   SACKS        SEND AN ACK. THEN TO ADSP
+*
+**     EXECUTE THE FOLLOWING IF S0. GO TO WAIT STATE
+*
+SO102   LDX   #ADSP        LOAD RETURN ADDRESS
+STORER STX   RETURN       STORE RETURN ADDRESS
+             JSR   ACKS         SEND AN ACK.
+             JMP   WAIT         GO TO WAIT STATE
+*HERE  ON INVALID
+INV99   JSR   NAKS         SEND AN NEGATIVE ACKNOWLEDGE
+*END   OF ASDP
+*
+D1         JSR   ENCOMT       GET A CHARACTER
+             CMP A #LF   
+             BEQ   LF97         IF LF GO TO LF97
+*
+             CMP A #CR
+             BEQ   CR98         IF CR GO TO CR98
+*
+             CMP A #US
+             BEQ   US96         IF US GO TO US96
+*
+             CMP A #SO
+             BEQ   SO107        IS SO GO TO SO107
+*
+             CMP A #ESC
+             BEQ   CMD4         IF ESCAPE GO TO CMD4
+*
+             CMP A #SUB
+             BEQ   INV99        IF SUB GO TO INV99(RETRANSMIT)
+*NONE  OF THE ABOVE THEN INVALID
+             JMP   INV40
+*HERE  ON SO
+SO107   LDX   #ADSP        LOAD RETURN ADDRESS
+             BRA   STORER       STORE AND GO TO WAIT
+*END   OF D1
+*      TEST IF DISPLAY FULL. FULL IF CURSUT>15
+D5         LDA B CURSUR
+             CMP B #16
+             BGE   *+5
+             JMP   ADSP         NOT FULL GO TO ADSP
+*
+**END  OF D5
+*
+D6         JSR   ENCOMT       GET CHARACTER
+             CMP A #SUB
+             BEQ   SUB113       IF SUB GO TO SUB113
+*
+             CMP A #SO
+             BEQ   SO114        IF SO GO TO SO114
+*
+             CMPA #ESC
+             BEQ   CMD4         IF ESCAPE GO TO CMD4
+*      HERE ON ERROR
+INV116 JSR   NAKS     
+             BRA   D7           SEND A NEGATIVE ACK. GO TO D7
+*
+SUB113 JSR   ACKS        SEND A ACKNOWLEDGE
+             BRA   D6
+*PROCESSTHE WAIT
+SO114   LDX   #D6          LOAD RETURN ADDRESS
+             BRA   STORER       STORE ADDRESS AND GO TO WAIT
+*END   OF D6
+*
+D7         JSR   ENCOMT       GET A CHAR
+*
+             CMP A #ESC
+             BEQ   CMD4         IF ESCAPE GO TO CMD4
+*
+             CMP A #SUB
+             BEQ   INV116       IF SUB GO TO INV116(RETRANDMIT)
+*
+             CMP A #SO
+             BEQ   SO120        IF SO GO TO SO120
+*NONE  OF THE ABOVE THEN INVALID
+INV119 JMP   INV40        TOO FOR FOR BRA
+*      PROCESS WAIT
+SO120   LDX   #D6           LOAD THE RETURN ADDRESS
+             JMP   STORER       STORE AND GO TO WAIT
+*END   OF D7
+*
+CMD4     JSR   ACKS
+             JSR   ENCOMT       GET A CHARACTER
+             CLR   INVFLG
+             CMP A #SUB
+             BEQ   CMD4         IF CHAR=SUB GO TO CMD4
+CMD4A   CMP A #AA
+             BNE   *+5
+             JMP   A42          IF CHAR=A GO TO A42
+*
+             CMP A #BB
+             BNE   *+5
+             JMP   B43         IF CHAR=B GO TO B43
+*
+             CMP A #D
+             BNE   *+5
+             JMP   D73          IF CHAR=D GO TO D73
+*
+             CMP A #F
+             BNE   *+5
+             JMP   F25A         IF CHAR=F GO TO F25A
+*TEST  FOR COL6
+             CMP A #$60
+             BLT   INVTS3
+             CMP A #$70
+             BGE   *+5
+             JMP   DR         IF COL6 GO TO DISPLAY REPEAT
+*      TEST FOR COLUMN 7
+             CMP A #$7A
+             BGE   *+5
+             JMP   FKD          IF COL7 GO TO FKD
+*NONE  OF THE ABOVE THEN INVALID
+INVTS3 TST INVFLG
+             BEQ   *+5
+             JMP   INV40
+INV121 JSR   NAKS         SEND A NEGATIVE ACK.
+*END   OF CMD4
+*
+D8         JSR   ENCOMT       GET A CHARACTER
+             LDA B #1
+             STA B INVFLG       SET INVALID FLAG TO ONE
+*
+             CMP A #SUB
+             BEQ   INV121       IS
+             BRA   CMD4A        CMD4A DOES THE REST OF THE BRANCHES
+*
+**END  OF THE ALPHA-NUMERIC DISPLAY STATE EMULATION
+*
+**STARTOF THE ERROR STATE EMULATION
+*
+ERROR   LDA A #ERLITE
+             STA A INDICT       SET THE LIGHTS
+             JSR   ACKS
+             CLR FLAG           FLAG=0 NO INTERRUPT YET
+             JSR   KEYSET       ENABLE KEYBOARD
+*WAIT  FOR INTERRUPT
+W3         TST   FLAG
+             BEQ   W3
+             SEI                DISABLE M6800
+*NOW   DISABLE THE KEYBOARD AND THE COMMUNICATIONS INTERFACE
+             JSR   DISKEY
+*      ENABLE THE M6800
+             CLI
+*TEST  FLAG TO SEE WHO INTERRUPTED
+*      FLAG=1  CPU
+*      FLAG=3  KEYBOARD
+*      OTHER   INVALID
+*
+             LDA B FLAG
+             CMP B #3
+             BEQ   B3B          FROM KEYBOARD
+*
+             CMP B #1
+             BNE   INV137       INVALID DATA
+*HERE  IF FROM CPU
+B1B       LDA A CHAR
+             CMP A #ESC
+             BEQ   CMD3         IF ESCAPE GO TO CMD3
+             CMP A #SUB
+             BEQ   ERROR
+*      NONE OF THE ABOVE THEN INVALID
+             BRA   INV137
+*FROM  KEYBOARD
+B3B       LDA A KEY          GET THE KEY
+             JSR   SEND         SEND IT
+             BRA   E1
+*INVALIDCHARACTER
+INV137 JSR   NAKS         SEND A NEGATIVE ACK.
+*END   OF ERROR
+*
+E3         JSR   ENCOMT        GET CHARACTER
+             CMP A #SUB
+             BEQ   INV137       IF SUB GO TO INV137(RETRANSMIT)
+*
+             CMP A #ESC
+             BEQ   CMD3
+             JMP   INV40        IS ESC GO TO CMD3 ELSE GO TO INV40
+*END   OF E3
+*
+E1         JSR   ENCOMT       GET CHARACTER
+             CMP A #SUB
+             BEQ   B3B          IF SUB THEN RETRANSMIT THE KEY
+*
+             CMP A #ESC
+             BEQ   CMD3         IF ESCAPG GO TO CMP3
+*NONE  OF THE ABOVE THEN INVALID
+INV140 JSR   NAKS        SEND A NAGITIVE ACK.
+*END   OF E1
+*
+E2         JSR   ENCOMT       GET CHARACTER
+             CMP A #SUB
+             BEQ   B3B          IF SUB GO TO INV140
+*
+              CMP A #ESC
+             BEQ   CMD3
+             JMP   INV40        IF ESC GO TO CMD3 ELSE GO TO INV40
+*END   OF E2
+*
+CMD3     JSR   ACKS
+             JSR   ENCOMT       GET A CHARACTER
+             CLR   INVFLG
+             CMP A #SUB
+             BEQ   CMD3
+CMD3A   CMP A #F
+             BEQ   ERROR        IF F GO TO ERROR
+*
+             CMP A #AA
+             BEQ   A150         IF CHAR=A GO TO A150
+*
+             CMP A #BB
+             BEQ   B153         IF CHAR=B GO TO B153
+*
+*TEST  FOR COLUMN 6
+             CMP A #$60
+             BLT   INVTS4
+             CMP A #$70
+             BLT   CL6152       IF COL6 GO TO CL6152
+*TEST  FOR COLUMN 7
+             CMP A #$79
+             BLE   CL7153
+*NONE  OF THE ABOVE THEN INVALID
+INVTS4 TST   INVFLG
+             BNE   INV155
+INV149 JSR   NAKS
+             BRA   E4
+*HERE  ON CHAR=A
+A150     JMP   IDLE
+*HERE  ON CHAR=B
+B153     JSR   ACKS         SEND AN ACKNOWLEDGE
+             JMP   ADSP         BUSY OFF, ERROR OFF GO TO ADSP
+*HERE  ON COL7
+CL7153 JMP   FKD
+*HERE  ON COL6
+CL6152 JMP   DR
+*      END OF CDM3
+*
+E4         JSR   ENCOMT       GET CHARACTER
+             LDA B #1
+             STA B INVFLG       SET THE INVALID FLAG
+             CMP A #SUB
+             BEQ   INV149       IF SUB GO TO INV149(RETRANSMIT)
+*REST  OF BRANCHES DETERMINED IN CMD3A
+             BRA   CMD3A
+INV155 JMP   FAULT
+*END   OF E4
+*
+**END  OF ERROR STATE EMULATION
+*
+**STARTOF KEYBOARD STATE EMULATION
+*
+*      IF CURSUR>=16 ERROR GO TO FAULT
+*
+GT165   JMP   INV5
+*      KB STARTS HERE
+KB         LDA A #KBLITE
+             STA A INDICT       SET THE LIGHTS
+             JSR   ACKS     ACKNOWLEDGE SENT
+*       ENABLE COMMUNICATIONS AND KEY AND CARD
+K1        CLR   FLAG          IF FLAG=0 NO INTERRUPT YET
+             JSR   KEYSET       ENABLE KEYBOARD
+            LDA A #1
+             STA A CRDFLG       CARD NOW EXPECTED
+
+*       FLAG=1   FROM CPU
+*       FLAG=2   FROM CR
+*       FLAG=3   FROM KB
+*       OTHER   INVALID
+             LDA B FLAG
+*
+             CMP B #1
+             BEQ   B1D          IF FLAG=1 GO TO B1D
+*
+             CMP B #2
+             BEQ B2D            IF FLAG=2 GO TO B2D
+*
+             CMP B #3
+             BEQ   B3D          IF FLAG=3 GO TO B3D
+*      NONE OF THE ABOVE THEN IINVALID
+INV168 JSR   NAKS         SEND A NEGATIVE ACK.
+             BRA K7
+*      HERE IF INTERRUPT FROM THE CPU
+B1D       LDA A CHAR
+*
+             CMP A #ESC
+             BNE   *+5
+             JMP   CMD7
+             CMP A #SUB
+             BEQ   KB
+*      NONE OF THE ABOVE THEN INVALID
+             BRA   INV168
+*      HERE IF INTERRUPT FROM THE CR
+B2D       INC FULL           SET THE CARD IN FLAG
+             LDA A #KEYCR
+             JSR   SEND         SEND THE CARD IN CHARACTER
+             BRA   K4
+*      HERE IF INTERRUPT FROM THE KB
+B3D       LDA A KEY
+             JSR   SEND         GET THE KEY AND SEND IT
+*        END OF K1
+*
+K2         JSR   ENCOMT      GET A CHARACTER
+*
+             CMP A #SUB
+             BEQ   B3D          IF SUB GO TO B3D
+*
+             CMP A #ESC
+             BEQ   CMD7         IF ESCAPE GO TO CMD7
+*      CHECK TO SEE IF DATA RECEIVED IS VALID TO DISPLAY
+             CMP A KEY
+            BEQ   K3            RECEIVED = SENT
+*      NONE OF THE ABOVE THEN ERROR
+INV172 JSR   NAKS
+             BRA K8             SEND A NEGATIVE ACK. GO TO K8
+*        END K2
+*
+K7      JSR   ENCOMT       GET A CHARACTER
+*
+             CMP A #SUB
+             BEQ   INV168
+*
+             CMP A #ESC
+             BEQ   CMD7
+             JMP   GT165        EXIT TO ERROR
+*      END OF K7
+*
+K8         JSR   ENCOMT       GET A CHARACTER
+             CMP A #SUB
+             BEQ   B3D          IF SUB GO TO B3D(RETRANSMIT)
+*
+             CMP A #ESC
+             BEQ   CMD7         IF CHAR=ESC GO TO CMD7
+*      CHECK IF DATA CAN BE DISPLAYED
+             CMP A KEY
+             BEQ   K3            RECEIVED = SENT SO OK
+*      NONE OF THE ABOVE THEN INVALID
+ABC2     JMP   GT165
+*      END OF K8
+*
+*       TEST IF CURSUR>15
+K3         LDA B CURSUR
+             CMP B #LENGTH
+             BLT   N175         CURSUR OK IF <16
+*       IF CURSUR>15 NO ROOM LEFT IN DISPLAY SO SEND A NAK
+N176     JSR   NAKS
+             BRA   K5           SEND A NEGATIVE ACK.  GO TO K5
+*       HERE IF CURSUR OK
+N175     LDX   CURSUR-1
+             LDA A CHAR         GET CHARACTER
+             STA A 0,X          STORE CHARACTER
+             INC CURSUR
+             JMP KB             GO TO K1X, SEND A ACK
+*       END OF K3
+K4         JSR   ENCOMT       GET A CHARACTER FROM CPU
+*
+             CMP A #SUB
+             BEQ   SUB275       IF SUB THEN GO TO SUB275(RETRANSMIT)
+*
+             CMP A #ESC
+             BEQ   CMD7         IF ESCAPE GO TO CMD7
+*      NONE OF THE ABOVE THEN INVALID
+INV185 JSR   NAKS
+             BRA   K5           SEND A NEGATIVE ACK. GO TO K5
+*      RESEND THE KEY HARE
+SUB275 LDA A #KEYCR
+             JSR   SEND
+             BRA   K4
+*      END OF K4
+*
+K5         JSR   ENCOMT       GET A CHARACTER
+             CMP A #SUB
+             BEQ   INV185       IF SUB GO TO INV185 (RETRANSMIT)
+*
+             CMP A #ESC
+             BEQ   CMD7         IF ESCAPE GO TO CMD7
+*       NONE OF THE ABOVE THEN INVALID
+INV187 CLR   FULL         CLEAR CARD IN FLAG
+             JMP   GT165
+*      END OF K5
+*
+CMD7     JSR   ACKS
+             JSR  ENCOMT        GET A TIMED CHARACTER
+             CLR   INVFLG
+             CMP A #SUB
+             BEQ   CMD7         IF CHAR=SUB GO TO CMD7
+CMD7A   CMP A #AA
+             BEQ   A196         IF CHAR=A GO TO A196
+*
+             CMP A #BB
+             BNE   *+5
+             JMP   B24
+*
+             CMP A #E
+             BNE   *+5
+             JMP   E22
+*
+             CMP A #F
+             BNE   *+5
+             JMP   F25
+*        TEST FOR COLUMN 6
+             CMP A #$60
+             BLT   INVTS5
+             CMP A #$70
+             BGE   *+5
+             JMP   COL626
+*TEST  FOR COLUMN 7
+             CMP A #$7A
+             BGE   *+5
+             JMP   COL723
+*NONE  OF THE ABOVE THEN INVALID
+INVTS5 TST INVFLG
+             BNE   INV187
+INV190 JSR NAKS
+             BRA   K6            SEND A NEGATIVE ACK.  GO TO K6
+*
+A196     CLR   FULL         CLEAR THE CARD IN FLAG
+             JMP   A42
+*        END OF CMD7
+*
+K6         JSR   ENCOMT       GET A CHARACTER
+             LDA B #1
+             STA B INVFLG
+*
+             CMP A #SUB
+             BEQ   INV190        IF CHAR= SUB GO TO INV190
+*THE   REST OF THE BRANCHES ARE TAKEN CARE OF BY CMD7A
+             BRA   CMD7A
+*      END OF K6
+*
+**     END OF KEY BOARD STATE EMULATION
+*
+**     START OF WAIT STATE EMULATION
+*
+WAIT     LDA A #WALITE
+             STA A INDICT       SET THE LIGHTS
+*
+W1X        JSR   ENCOM        GET A CHARACTER
+             CMP A #SI
+             BEQ   RETUR        IF CHAR=SI GO TO RETURN
+*
+INV204 JSR   NAKS
+             BRA   W2X           IF INVALID SEND A NAK. GO TO W2
+*
+RETUR   JSR   ACKS         SEND AN ACK.
+*
+             LDX   RETURN
+             JMP   0,X         RETURN TO CALLNG PROGRAM
+*
+W2X       JSR   ENCOM       GET A CHARACTER
+             CMP A #SUB
+             BEQ INV204        IF CHAR=SUB GO TO INV204 AND RETRANSMIT
+*
+             CMP A #SI
+             BEQ   RETUR       IF CHAR=SI RETURN
+*NONE  OF THE ABOVE INVALID
+             JMP   INV5
+**END  OF WAIT STATE EMULATION
+*
+**     START OF FAULT STATE EMULATION
+*
+FAULT   LDA A #FALITE
+             STA A INDICT       SET THE LIGHTS
+             JSR   ENCOMT        GET A TIMED CHARACTER
+*
+             CMP A #SUB
+             BEQ   SUB212       IF SUB RESEND A FLT CHARACTER
+*
+             CMP A #ESC
+             BEQ   CMD2         IF ESCAPE GO TO CMD2
+*NONE  OF THE ABOVE THEN INVALID
+SUB212 JSR   FLTS
+             BRA   FAULT        SEND A FLT. GO TO FAULT
+*
+CMD2     JSR   ACKS
+             JSR   ENCOMT        GET A CHARACTER
+*
+             CMP A #SUB
+             BEQ   CMD2         
+*
+             CMP A #F
+             BNE   *+5
+             JMP   F25A
+*
+             CMP A #AA
+             BNE   *+5
+             JMP   A42
+*NONE  OF THE ABOVE THEN INVALID
+*
+INV216 JSR NAKS           SEND ANEGATIVE ACK.
+*
+FLT1     JSR   ENCOMT       GET A CHARACTER
+*
+             CMP A #SUB
+             BEQ   INV216
+*
+             CMP A #AA
+             BNE   *+5
+             JMP   A42
+*
+             CMP A #F   
+             BNE   *+5
+             JMP   F25A
+*NONE  OF THE ABOVE THEN INVALID
+             BRA   SUB212
+**END  OF FAULT STATE EMULATION
+***END OF SECTION THREE
+LINK4   EQU   *
+             END
+*        SELF TEST   ROUTINE
+            OPT   O,NOG
+            ORG   LINK4
+*      FIRST DISABLE THE COMMUNICATIONS FROM THE CPU
+CALC     LDA A #1
+            STA A CRX
+             LDX   #SLFTS
+             JSR   DISPLY       DISPLAY THE SELF TEST MESSAGE.
+TOP      CLR   FUNCL1
+            LDA A #4
+            STA A FUNCL2
+*      NOW ENABLE KEYBOARD SO THAT WHEN KEY IS
+*      PRESSED CB7 IS SET BUT THERE IS NO INTERRUPT 
+            JSR   KEYSET
+            LDA A #2
+            STA A KBCRB
+*      WAIT FOR CB7 TO GO HIGH SHOWING KEY PRESSED
+Q1        LDA A KBCRB
+            AND A #%10000000
+            BEQ   Q1
+*      HERE IF KEY DEPRESSED
+            CLR   FLAG
+            JSR   GETKEY         GET THE KEY
+*      NOW TEST IF KEY IS O.K.
+            LDA B FLAG
+            CMP B #3
+            BEQ   GOODA
+            JMP   TOP
+*      NOW CHECK IF KEY IF FK1,FK2,FK3 OR FK4
+GOODA  LDA A KEY           GET KEY BACK
+            CMP A #$70
+            BGE   *+5
+            JMP   WHICH1
+            CMP A #$73
+            BLE   *+5
+            JMP   WHICH1
+*      HERE IF GOOD KEY
+            CMP A #$70
+            BEQ   FK1A
+            CMP A #$71
+            BEQ   FK2A
+            CMP A #$72
+            BNE   *+5
+            JMP   FK3A
+            JMP FK4A
+*      HERE IF FK1
+*      ENABLE CARD READER SO THAT CRCB7 WILL GO HIGH
+*      WHEN CARD IS INSERTED BUT NO INTERRUMPT IS GENERATED
+FK1A    JSR   CRSET
+
+

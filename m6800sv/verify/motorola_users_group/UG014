@@ -1,0 +1,635 @@
+
+
+
+       NAM IOTST
+*         I/O MODULE TEST PROGRAM FOR THE EXORCISER.
+*          TESTS PIA'S FUNCTIONALLY. SEE END OF SOURCE FOR
+*          OPERATION INSTRUCTIONS
+*          WRITTEN BY GENE CHALET. REVISED BY WCWRAY 2/10/76
+       SPC 2
+E100   EQU   $AAA9 
+E101   EQU   $AAAB 
+E102   EQU   $5555 
+E103   EQU   $5557 
+E104   EQU   $AAA8 
+E105   EQU   $AAAA 
+E106   EQU   $5554 
+E107   EQU   $5556 
+E108   EQU   $FFF8 
+E109   EQU   $FFF9 
+       SPC 3
+G100   EQU $F9DC EXBUG'S OUTPUT ONE CHARACTER ROUTINE
+G122   EQU $F564 RETURN TO EXBUG
+G123   EQU $F024 EXBUG'S "PRINT A STRING"
+       SPC 2
+       ORG $20
+       OPT O,NOG
+       LDS #STACK
+       LDX #G125 GET MESSAGE POINTER
+       JSR G123 PRINT MSG
+       JMP START
+       SPC 2
+*        INTERRUPT SERVICE ROUTINE FOR THE FOLLOWING TESTS
+       SPC 3
+G126       LDAB  #$0004
+           STAB    E100
+           STAB    E101
+           STAB    E102
+           STAB    E103
+           LDAB    E104
+           LDAB    E105
+           LDAB    E106
+           LDAB    E107
+           LDAB    D100
+           INCB        
+           STAB    D100
+           RTI         
+       SPC 3
+       RMB 13
+STACK  RMB 1
+D100   RMB 1
+D101   RMB 1
+       SPC 3
+       ORG $62
+START  LDS #STACK
+           LDAA  #$0000
+           STAA    D100
+       SPC 3
+*         SET INTERRUPT VECTOR
+       SPC 2
+           LDAB #G126
+           STAA    E108
+           STAB    E109
+       SPC 3
+*         INITIALIZE PIA
+       SPC 3
+       LDAB #$0000
+           STAB    E105
+           LDAB  #$0004
+           STAB    E100
+           STAA    E104
+           STAB    E101
+           LDAB    E105
+           CMPB  #$00FF
+           BNE     G101
+       NOP
+       NOP
+       NOP
+           LDAA  #$0000
+           STAA    E104
+           LDAB    E105
+           CMPB  #$0000
+           BNE     G101
+       NOP
+           LDAA  #$00AA
+           STAA    E104
+           LDAB    E105
+           CMPB  #$00AA
+           BNE     G101
+       NOP
+           LDAA  #$0055
+           STAA    E104
+           LDAB    E105
+           CMPB  #$0055
+           BNE     G101
+       NOP
+           LDAA  #$0030
+*         COMPLETE TEST 0
+           JSR     G102
+           CLI         
+       SPC 3
+*         TEST 1 CB2 INTERRUPT
+       SPC 3
+           LDAB  #$002C
+           STAB    E100
+           LDAB  #$000C
+           STAB    E101
+*         READ DATA A TO INTERRUPT
+       SPC 3
+           LDAA    E104
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0001
+           BNE     G103
+       NOP
+           LDAB  #$002C
+           STAB    E100
+           LDAB  #$001C
+           STAB    E101
+*         READ DATA B TO INTERRUPT
+       SPC 3
+           LDAB    E104
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0002
+           BEQ     G104
+G103   SWI         
+G101   SWI         
+G104   LDAA  #$0031
+*         COMPLETE TEST 1
+       SPC 3
+           JSR     G102
+       NOP
+       SPC 3
+*        TEST 2 B>A
+       SPC 1
+           LDAA  #$0000
+           STAA    E100
+           STAA    E101
+           LDAB  #$00FF
+           STAB    E105
+           STAA    E104
+           LDAA  #$0004
+           STAA    E101
+           STAA    E100
+           LDAA  #$00FF
+           STAA    E105
+           LDAB    E104
+           CMPB  #$00FF
+           BNE     G105
+       NOP
+       NOP
+           LDAA  #$0000
+           STAA    E105
+           LDAB    E104
+           CMPB  #$0000
+           BNE     G105
+       NOP
+           LDAA  #$00AA
+           STAA    E105
+           LDAB    E104
+           CMPB  #$00AA
+           BNE     G105
+       NOP
+           LDAA  #$0055
+           STAA    E105
+           LDAB    E104
+           CMPB  #$0055
+           BNE     G105
+       NOP
+           LDAA  #$0032
+       SPC 2
+*         COMPLETE TEST 2
+       SPC 1
+           JSR     G102
+       NOP
+       SPC 2
+*         TEST 3   CA2 INTERRUPT
+           LDAB  #$000C
+           STAB    E100
+           LDAB  #$002C
+           STAB    E101
+*        WRITE DATA B TO INTERRUPT
+           STAB    E105
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0003
+           BNE     G106
+       NOP
+           LDAB  #$001C
+           STAB    E100
+           LDAB  #$002C
+           STAB    E101
+*         WRITE DATA B TO INTERRUPT
+       SPC 1
+           STAB    E105
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0004
+           BEQ     G107
+       NOP
+G106   SWI         
+G105   SWI         
+G107   LDAA  #$0033
+       SPC 1
+*         COMPLETE TEST 3
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST 4-CA1 INTERRUPT
+           LDAA  #$0000
+           STAA    E104
+           STAA    E105
+           LDAB  #$002D
+           STAB    E100
+           LDAB  #$0004
+           STAB    E101
+*         READ DATA A TO INTERRUPT
+       SPC 1
+           LDAB    E104
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0005
+           BNE     G108
+       NOP
+           LDAB  #$002F
+           STAB    E100
+*         READ DATA A TO INTERRUPT
+       SPC 1
+           LDAB    E104
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0006
+           BEQ     G109
+           SWI         
+G108   SWI         
+       NOP
+G109   LDAA  #$0034
+*         COMPLETE TEST 4
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST 5-CB1 INTERRUPT
+       SPC 1
+           LDAB  #$0004
+           STAB    E100
+           LDAB  #$002D
+           STAB    E101
+*         WRITE DATA B TO INTERRUPT
+           STAB    E105
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0007
+           BNE     G110
+       NOP
+           LDAB  #$002F
+           STAB    E101
+*         WRITE DATA B TO INTERRUPT
+           STAB    E105
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0008
+           BEQ     G111
+           SWI         
+G110   SWI         
+       NOP
+G111   LDAA  #$0035
+*         COMPLETE TEST 5
+           JSR     G102
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+       NOP
+*      INITIALIZE PIA
+           LDAB  #$0000
+           STAB    E102
+           STAB    E103
+           LDAA  #$00FF
+           STAA    E106
+       SPC 3
+*         TEST 6-A>B
+           STAB    E107
+           LDAB  #$0004
+           STAB    E102
+           STAA    E106
+           STAB    E103
+           LDAB    E107
+           CMPB  #$00FF
+           BNE     G112
+       NOP
+       NOP
+           LDAA  #$0000
+           STAA    E106
+           LDAB    E107
+           CMPB  #$0000
+           BNE     G112
+       NOP
+           LDAA  #$00AA
+           STAA    E106
+           LDAB    E107
+           CMPB  #$00AA
+           BNE     G112
+       NOP
+           LDAA  #$0055
+           STAA    E106
+           LDAB    E107
+           CMPB  #$0055
+           BNE     G112
+       NOP
+           LDAA  #$0036
+*         COMPLETE TEST 6
+           JSR     G102
+           CLI         
+       SPC 3
+*         TEST 7- CB2 INTERRUPT
+           LDAB  #$002C
+           STAB    E102
+           LDAB  #$000C
+           STAB    E103
+*         READ DATA A TO INTERRUPT
+           LDAA    E106
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$0009
+           BNE     G113
+       NOP
+           LDAB  #$002C
+           STAB    E102
+           LDAB  #$001C
+           STAB    E103
+*         READ DATA A TO INTERRUPT
+           LDAB    E106
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$000A
+           BEQ     G114
+G113   SWI         
+G112   SWI         
+G114   LDAA  #$0037
+*         COMPLRTE TEST 7
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST 8   B>A
+       SPC 1
+           LDAA  #$0000
+           STAA    E102
+           STAA    E103
+           LDAB  #$00FF
+           STAB    E107
+           STAA    E106
+           LDAA  #$0004
+           STAA    E103
+           STAA    E102
+           LDAA  #$00FF
+           STAA    E107
+           LDAB    E106
+           CMPB  #$00FF
+           BNE     G115
+       NOP
+       NOP
+           LDAA  #$0000
+           STAA    E107
+           LDAB    E106
+           CMPB  #$0000
+           BNE     G115
+       NOP
+           LDAA  #$00AA
+           STAA    E107
+           LDAB    E106
+           CMPB  #$00AA
+           BNE     G115
+       NOP
+           LDAA  #$0055
+           STAA    E107
+           LDAB    E106
+           CMPB  #$0055
+           BNE     G115
+       NOP
+           LDAA  #$0038
+*         COMPLETE TEST 8
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST 9   CA2 INTERRUPT
+           LDAB  #$000C
+           STAB    E102
+           LDAB  #$002C
+           STAB    E103
+*         WRITE DATA B TO INTERRUPT
+           STAB    E107
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$000B
+           BNE     G116
+       NOP
+           LDAB  #$001C
+           STAB    E102
+           LDAB  #$002C
+           STAB    E103
+*         WRITE DATA B TO INTERRUPT
+           STAB    E107
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$000C
+           BEQ     G117
+       NOP
+G116   SWI         
+G115   SWI         
+G117   LDAA  #$0039
+*         COMPLETE TEST 9
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST A   CA1 INTERRUPT
+           LDAA  #$0000
+           STAA    E106
+           STAA    E107
+           LDAB  #$002D
+           STAB    E102
+           LDAB  #$0004
+           STAB    E103
+*         READ DATA A TO INTERRUPT
+           LDAB    E106
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$000D
+           BNE     G118
+       NOP
+           LDAB  #$002F
+           STAB    E102
+*         READ DATA A TO INTERRUPT
+           LDAB    E106
+       NOP
+       NOP
+           LDAB    D100
+           CMPB  #$000E
+           BEQ     G119
+           SWI         
+G118   SWI         
+       NOP
+G119   LDAA  #$0041
+*         COMPLETE TEST A
+           JSR     G102
+       NOP
+       SPC 3
+*         TEST B   CB1 INTERRUPT
+       LDA B #4
+       STA B E102
+       LDA B #$2D
+       STA B E103
+*         WRITE DATA B TO INTERRUPT
+       STA B E107
+       NOP
+       NOP
+       LDA B D100
+       CMP B #$F
+       BNE G120
+       NOP
+       LDA B #$2F
+       STA B E103
+*         WRITE DATA B TO INTERRUPT
+       STA B E107
+       NOP
+       NOP
+       LDA B D100
+       CMP B #$10
+       BEQ G121
+       SWI
+G120   SWI
+       NOP
+G121   LDA A #$42
+*         COMPLETE TEST B
+       JSR G102
+       LDX #G124 GET MESSAGE POINTER
+       JSR G123 PRINT END OF TESTS
+       JMP G122
+       SPC 3
+*        PRINT SPACES AND TEST NO.
+       SPC 1
+G102   STA A D101
+       LDA A #$20 GET CODE FOR "SPACE"
+       JSR G100 PRINT SPACE
+       JSR G100 ANOTHER
+       LDA A D101
+       JSR G100
+       RTS
+       SPC 3
+G124   FCC "END OF TESTS"
+       FCB 4
+       SPC 3
+G125   FCC "          I/O MODULE TEST PROGRAM FOR THE EXORCISER"
+       FDB $D0A
+       FCC "                    TESTS PIA'S FUNCTIONALLY"
+       FDB $D0A,$A0A
+       FCC "           ORIGINAL PROGRAM WRITTEN BY GENE CHALET."
+       FDB $D0A
+       FCC "                 REVISED 2/6/76 BY W.C.WRAY"
+       FDB $D0A,$A0A
+       FCC "   TEST PROCEDURE"
+       FDB $D0A,$A0A
+       FCC /   TURN ON ALL "DONT CARE" SWITCHES"/
+       FDB $D0A
+       FCC /   SET ADDRESS SWITCHES FOR PIA1 TO"AAA8"/
+       FDB $D0A
+       FCC /   SET ADDRESS SWITCHES FOR PIA2 TO "5554"/
+       FDB $D0A
+       FCC "   CONNECT JUMPERS BETWEEN PA0-PA7 (PINS 2-9) AND"
+       FDB $D0A
+       FCC "      PB0-PB7 (PINS 10-17) ON PIA1 (0 TO 0, 1 TO 1,ETC)"
+       FDB $D0A
+       FCC "   INSTALL JUMPERS BETWEEN CA1 (PIN 40),CA2 (PIN 39),"
+       FDB $D0A
+       FCC "       CB1 (PIN 18),AND CB2 (PIN 19) OF PIA1. ALL"
+       FDB $D0A
+       FCC "       CONNECTED TOGETHER)"
+       FDB $D0A
+       FCC "   INSTALL SIMILAR JUMPERS ON PIA2"
+       FDB $D0A
+       FCC "   CONNECT IRQA (PIN 38),AND IRQB (PIN 37), OF PIA1 TO"
+       FDB $D0A
+       FCC "     THE IRQ WIREWRAP POST ON THE MODULE."
+       FDB $D0A
+       FCC "   CONNECT IRQA AND IRQB OF PIA2 TO THE SAME POST."
+       FDB $D0A
+       FCC "   INSTALL THE MODULE IN THE EXORCISER"
+       FDB $D0A
+       FCC "   TURN ON THE UNIT AND LOAD THIS TEST TAPE"
+       FDB $D0A
+       FCC "   ENTER PROGRAM AT ADDRESS 0062. (62;G)"
+       FDB $D0A,$A0A
+       FCC "   THERE ARE 0 THRU B TESTS AND AS EACH IS COMPLETED, THE"
+       FDB $D0A
+       FCC /      NUMBER WILL BE PRINTED. IF ALL OK,"END OF TEST" WILL/
+       FDB $D0A
+       FCC "      BE PRINTED. IF ANY TEST FAILS,THE REGISTERS WILL BE"
+       FDB $D0A
+       FCC "      PRINTED AND THE PROGRAM WILL RETURN TO EXBUG."
+       FDB $D0A,$A0A
+       FCC "   THE PROGRAM COUNTER WILL INDICATE THE FAILURE AS FOLLOWS:"
+       FDB $D0A,$A0A
+       FCC "   PROGRAM COUNTER                 FAILURE"
+       FDB $D0A
+       FCC "       00EE      PIA1 HAS FAILED THE CB2 INTERRUPT TEST"
+       FDB $D0A
+       FCC "       00EF      PIA1 HAS FAILED THE DATA TRANSFER TEST"
+       FDB $D0A
+       FCC "                 FROM PA0-PA7 TO PB0-PB7 RESPECTIVELY"
+       FDB $D0A,$A0A
+       FCC "       0175     PIA1 HAS FAILED THE CA2 INTERRUPT TEST"
+       FDB $D0A
+       FCC "       0176      PIA1 HAS FAILED THE DATA TRANSFER TEST"
+       FDB $D0A
+       FCC "                 FROM PB0-PB7 TO PA0-PA7 RESPECTIVELY"
+       FDB $D0A
+       FCC "       01AB      PIA1 HAS FAILED THE CA1 "LO TO HI""
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC "       01AC      PIA1 HAS FAILED THE CA1 "HI TO LO""
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC "        01DA     PIA1 HAS FAILED THE CB1 "LO TO HI""
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC "        01DB     PIA1 HAS FAILED THE CB1 "HI TO LO""
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC "        026D     PIA2 HAS FAILED THE CB2 INTERRUPT TEST"
+       FDB $D0A
+       FCC "        026E     PIA2 HAS FAILED THE DATA TRANSFER "
+       FDB $D0A
+       FCC "                 FROM PA0-PA7 TO PB0-PB7 RESPECTIVELY"
+       FDB $D0A
+       FCC "        02F4     PIA2 HAS FAILED THE CA2 INTERRUPT TEST"
+       FDB $D0A
+       FCC "        02F5     PIA2 HAS FAILED THE DATA TRANSFER TEST"
+       FDB $D0A
+       FCC "                 FROM PB0-PB7 TO PA0-PA7 RESPECTIVELY"
+       FDB $D0A
+       FCC /        032A     PIA2 HAS FAILED THE CA1 "LO TO HI"/
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC /        032B     PIA2 HAS FAILED THE CA1 "HI TO LO"/
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC /        0359     PIA2 HAS FAILED THE CB1 "LO TO HI"/
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A
+       FCC /        035A     PIA2 HAS FAILED THE CB1 "HI TO LO"/
+       FDB $D0A
+       FCC "                 INTERRUPT TEST"
+       FDB $D0A,$A0A
+       FCC "   WHEN THIS TEST IS DONE, REPEAT IT WITH THE PIA ADDRESSES"
+       FDB $D0A
+       FCC "   REVERSED. I.E. PIA1 SWITCHES SET FOR 5554 AND PIA2 SET"
+       FDB $D0A
+       FCC "   FOR AAA8. THE FAILURES WILL BE INDICATED AS ABOVE EXCEPT"
+       FDB $D0A
+       FCC "   THAT PIA1 AND PIA2 ARE REVERSED IN THE STATEMENTS ABOVE."
+       FDB $D0A,$A0A
+       FCC " TO RUN PROGRAM WITHOUT THIS PRINTOUT,ENTER AT $62.(62;G)"
+       FDB $D0A
+       FCB 4
+       END
+

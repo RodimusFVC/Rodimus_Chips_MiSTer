@@ -1,0 +1,300 @@
+# MC6801 cycle-by-cycle bus operation — transcribed from the MC6801 Reference Manual (M6801RM(AD2), May 1984),
+# Appendix F, Table F-1, pp. F-1 .. F-6 (PDF pages 382-387 of Claude/m6800sv/docs/MC6801RM_AD2_...pdf). 2026-12-02.
+# Applies to MC6801 / MC6803 / MC6803NR / MC68701 (U4 parts: check their datasheet before assuming).
+#
+# Same format as mc6800_cycles.txt, but the 6801 has NO VMA pin: the VMA column is "-" and every dead cycle drives
+# address FFFF as a READ (data = "Low Byte of Restart Vector", symbol RSTL). RM text: during MPU reads of internal
+# locations, the value does not appear on the external data bus except in Mode 0.
+# New symbols: FFFF (address bus FFFF), RSTL (low byte of restart vector), SUBOPC (first subroutine op code),
+#   XL / XH (PSHX / PULX: index register low / high).
+
+# ---------------------------------------------------------------- immediate
+IMM | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 2 | 1 | - | OP | 1 | OPC
+IMM | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 2 | 2 | - | OP+1 | 1 | OPD
+IMM | LDS LDX LDD | 3 | 1 | - | OP | 1 | OPC
+IMM | LDS LDX LDD | 3 | 2 | - | OP+1 | 1 | OPDH
+IMM | LDS LDX LDD | 3 | 3 | - | OP+2 | 1 | OPDL
+IMM | CPX SUBD ADDD | 4 | 1 | - | OP | 1 | OPC
+IMM | CPX SUBD ADDD | 4 | 2 | - | OP+1 | 1 | OPDH
+IMM | CPX SUBD ADDD | 4 | 3 | - | OP+2 | 1 | OPDL
+IMM | CPX SUBD ADDD | 4 | 4 | - | FFFF | 1 | RSTL
+
+# ---------------------------------------------------------------- direct
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 1 | - | OP | 1 | OPC
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 2 | - | OP+1 | 1 | EAL
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 3 | - | EA | 1 | OPD
+DIR | STA | 3 | 1 | - | OP | 1 | OPC
+DIR | STA | 3 | 2 | - | OP+1 | 1 | EAL
+DIR | STA | 3 | 3 | - | EA | 0 | ACC
+DIR | LDS LDX LDD | 4 | 1 | - | OP | 1 | OPC
+DIR | LDS LDX LDD | 4 | 2 | - | OP+1 | 1 | EAL
+DIR | LDS LDX LDD | 4 | 3 | - | EA | 1 | OPDH
+DIR | LDS LDX LDD | 4 | 4 | - | EA+1 | 1 | OPDL
+DIR | STS STX STD | 4 | 1 | - | OP | 1 | OPC
+DIR | STS STX STD | 4 | 2 | - | OP+1 | 1 | EAL
+DIR | STS STX STD | 4 | 3 | - | EA | 0 | REGH
+DIR | STS STX STD | 4 | 4 | - | EA+1 | 0 | REGL
+DIR | CPX SUBD ADDD | 5 | 1 | - | OP | 1 | OPC
+DIR | CPX SUBD ADDD | 5 | 2 | - | OP+1 | 1 | EAL
+DIR | CPX SUBD ADDD | 5 | 3 | - | EA | 1 | OPDH
+DIR | CPX SUBD ADDD | 5 | 4 | - | EA+1 | 1 | OPDL
+DIR | CPX SUBD ADDD | 5 | 5 | - | FFFF | 1 | RSTL
+# direct JSR cycle 2 data is printed "Irrelevant Data" although it is the OP+1 read of the subroutine address (sic)
+DIR | JSR | 5 | 1 | - | OP | 1 | OPC
+DIR | JSR | 5 | 2 | - | OP+1 | 1 | IRR
+DIR | JSR | 5 | 3 | - | SUBADDR | 1 | SUBOPC
+DIR | JSR | 5 | 4 | - | SP | 0 | RETL
+DIR | JSR | 5 | 5 | - | SP-1 | 0 | RETH
+
+# ---------------------------------------------------------------- extended
+EXT | JMP | 3 | 1 | - | OP | 1 | OPC
+EXT | JMP | 3 | 2 | - | OP+1 | 1 | JMPH
+EXT | JMP | 3 | 3 | - | OP+2 | 1 | JMPL
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 1 | - | OP | 1 | OPC
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 2 | - | OP+1 | 1 | EAH
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 3 | - | OP+2 | 1 | EAL
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 4 | - | EA | 1 | OPD
+EXT | STA | 4 | 1 | - | OP | 1 | OPC
+EXT | STA | 4 | 2 | - | OP+1 | 1 | EAH
+EXT | STA | 4 | 3 | - | OP+2 | 1 | EAL
+EXT | STA | 4 | 4 | - | EA | 0 | ACC
+EXT | LDS LDX LDD | 5 | 1 | - | OP | 1 | OPC
+EXT | LDS LDX LDD | 5 | 2 | - | OP+1 | 1 | EAH
+EXT | LDS LDX LDD | 5 | 3 | - | OP+2 | 1 | EAL
+EXT | LDS LDX LDD | 5 | 4 | - | EA | 1 | OPDH
+EXT | LDS LDX LDD | 5 | 5 | - | EA+1 | 1 | OPDL
+EXT | STS STX STD | 5 | 1 | - | OP | 1 | OPC
+EXT | STS STX STD | 5 | 2 | - | OP+1 | 1 | EAH
+EXT | STS STX STD | 5 | 3 | - | OP+2 | 1 | EAL
+EXT | STS STX STD | 5 | 4 | - | EA | 0 | REGH
+EXT | STS STX STD | 5 | 5 | - | EA+1 | 0 | REGL
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 1 | - | OP | 1 | OPC
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 2 | - | OP+1 | 1 | EAH
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 3 | - | OP+2 | 1 | EAL
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 4 | - | EA | 1 | CUR
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 5 | - | FFFF | 1 | RSTL
+EXT | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 6 | - | EA | 0 | NEW
+EXT | TST | 6 | 1 | - | OP | 1 | OPC
+EXT | TST | 6 | 2 | - | OP+1 | 1 | EAH
+EXT | TST | 6 | 3 | - | OP+2 | 1 | EAL
+EXT | TST | 6 | 4 | - | EA | 1 | CUR
+EXT | TST | 6 | 5 | - | FFFF | 1 | RSTL
+EXT | TST | 6 | 6 | - | FFFF | 1 | RSTL
+EXT | CPX SUBD ADDD | 6 | 1 | - | OP | 1 | OPC
+EXT | CPX SUBD ADDD | 6 | 2 | - | OP+1 | 1 | EAH
+EXT | CPX SUBD ADDD | 6 | 3 | - | OP+2 | 1 | EAL
+EXT | CPX SUBD ADDD | 6 | 4 | - | EA | 1 | OPDH
+EXT | CPX SUBD ADDD | 6 | 5 | - | EA+1 | 1 | OPDL
+EXT | CPX SUBD ADDD | 6 | 6 | - | FFFF | 1 | RSTL
+EXT | JSR | 6 | 1 | - | OP | 1 | OPC
+EXT | JSR | 6 | 2 | - | OP+1 | 1 | SUBH
+EXT | JSR | 6 | 3 | - | OP+2 | 1 | SUBL
+EXT | JSR | 6 | 4 | - | SUBADDR | 1 | NEXTOPC
+EXT | JSR | 6 | 5 | - | SP | 0 | RETL
+EXT | JSR | 6 | 6 | - | SP-1 | 0 | RETH
+
+# ---------------------------------------------------------------- indexed
+IDX | JMP | 3 | 1 | - | OP | 1 | OPC
+IDX | JMP | 3 | 2 | - | OP+1 | 1 | OFF
+IDX | JMP | 3 | 3 | - | FFFF | 1 | RSTL
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 1 | - | OP | 1 | OPC
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 2 | - | OP+1 | 1 | OFF
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 3 | - | FFFF | 1 | RSTL
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 4 | 4 | - | X+OFF | 1 | OPD
+IDX | STA | 4 | 1 | - | OP | 1 | OPC
+IDX | STA | 4 | 2 | - | OP+1 | 1 | OFF
+IDX | STA | 4 | 3 | - | FFFF | 1 | RSTL
+IDX | STA | 4 | 4 | - | X+OFF | 0 | OPD
+IDX | LDS LDX LDD | 5 | 1 | - | OP | 1 | OPC
+IDX | LDS LDX LDD | 5 | 2 | - | OP+1 | 1 | OFF
+IDX | LDS LDX LDD | 5 | 3 | - | FFFF | 1 | RSTL
+IDX | LDS LDX LDD | 5 | 4 | - | X+OFF | 1 | OPDH
+IDX | LDS LDX LDD | 5 | 5 | - | X+OFF+1 | 1 | OPDL
+IDX | STS STX STD | 5 | 1 | - | OP | 1 | OPC
+IDX | STS STX STD | 5 | 2 | - | OP+1 | 1 | OFF
+IDX | STS STX STD | 5 | 3 | - | FFFF | 1 | RSTL
+IDX | STS STX STD | 5 | 4 | - | X+OFF | 0 | REGH
+IDX | STS STX STD | 5 | 5 | - | X+OFF+1 | 0 | REGL
+# footnote (MC6801 datasheet Table 14, 1984 book p. 3-84 / 3-85): "TST does not perform the write cycle during the sixth
+# cycle. The sixth cycle is another address bus = $FFFF." (applies to extended and indexed TST)
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 1 | - | OP | 1 | OPC
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 2 | - | OP+1 | 1 | OFF
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 3 | - | FFFF | 1 | RSTL
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 4 | - | X+OFF | 1 | CUR
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 5 | - | FFFF | 1 | RSTL
+IDX | ASL ASR CLR COM DEC INC LSR NEG ROL ROR | 6 | 6 | - | X+OFF | 0 | NEW
+IDX | TST | 6 | 1 | - | OP | 1 | OPC
+IDX | TST | 6 | 2 | - | OP+1 | 1 | OFF
+IDX | TST | 6 | 3 | - | FFFF | 1 | RSTL
+IDX | TST | 6 | 4 | - | X+OFF | 1 | CUR
+IDX | TST | 6 | 5 | - | FFFF | 1 | RSTL
+IDX | TST | 6 | 6 | - | FFFF | 1 | RSTL
+IDX | CPX SUBD ADDD | 6 | 1 | - | OP | 1 | OPC
+IDX | CPX SUBD ADDD | 6 | 2 | - | OP+1 | 1 | OFF
+IDX | CPX SUBD ADDD | 6 | 3 | - | FFFF | 1 | RSTL
+IDX | CPX SUBD ADDD | 6 | 4 | - | X+OFF | 1 | OPDH
+IDX | CPX SUBD ADDD | 6 | 5 | - | X+OFF+1 | 1 | OPDL
+IDX | CPX SUBD ADDD | 6 | 6 | - | FFFF | 1 | RSTL
+IDX | JSR | 6 | 1 | - | OP | 1 | OPC
+IDX | JSR | 6 | 2 | - | OP+1 | 1 | OFF
+IDX | JSR | 6 | 3 | - | FFFF | 1 | RSTL
+IDX | JSR | 6 | 4 | - | X+OFF | 1 | SUBOPC
+IDX | JSR | 6 | 5 | - | SP | 0 | RETL
+IDX | JSR | 6 | 6 | - | SP-1 | 0 | RETH
+
+# ---------------------------------------------------------------- inherent
+INH | ABA ASL ASR CBA CLC CLI CLR CLV COM DAA DEC INC LSR NEG NOP ROL ROR SBA SEC SEI SEV TAB TAP TBA TPA TST | 2 | 1 | - | OP | 1 | OPC
+INH | ABA ASL ASR CBA CLC CLI CLR CLV COM DAA DEC INC LSR NEG NOP ROL ROR SBA SEC SEI SEV TAB TAP TBA TPA TST | 2 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | ABX | 3 | 1 | - | OP | 1 | OPC
+INH | ABX | 3 | 2 | - | OP+1 | 1 | IRR
+INH | ABX | 3 | 3 | - | FFFF | 1 | RSTL
+INH | ASLD LSRD | 3 | 1 | - | OP | 1 | OPC
+INH | ASLD LSRD | 3 | 2 | - | OP+1 | 1 | IRR
+INH | ASLD LSRD | 3 | 3 | - | FFFF | 1 | RSTL
+INH | DES INS | 3 | 1 | - | OP | 1 | OPC
+INH | DES INS | 3 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | DES INS | 3 | 3 | - | PREVREG | 1 | IRR
+INH | INX DEX | 3 | 1 | - | OP | 1 | OPC
+INH | INX DEX | 3 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | INX DEX | 3 | 3 | - | FFFF | 1 | RSTL
+INH | PSHA PSHB | 3 | 1 | - | OP | 1 | OPC
+INH | PSHA PSHB | 3 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | PSHA PSHB | 3 | 3 | - | SP | 0 | ACC
+INH | TSX | 3 | 1 | - | OP | 1 | OPC
+INH | TSX | 3 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | TSX | 3 | 3 | - | SP | 1 | IRR
+INH | TXS | 3 | 1 | - | OP | 1 | OPC
+INH | TXS | 3 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | TXS | 3 | 3 | - | FFFF | 1 | RSTL
+INH | PULA PULB | 4 | 1 | - | OP | 1 | OPC
+INH | PULA PULB | 4 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | PULA PULB | 4 | 3 | - | SP | 1 | IRR
+INH | PULA PULB | 4 | 4 | - | SP+1 | 1 | OPD
+INH | PSHX | 4 | 1 | - | OP | 1 | OPC
+INH | PSHX | 4 | 2 | - | OP+1 | 1 | IRR
+INH | PSHX | 4 | 3 | - | SP | 0 | XL
+INH | PSHX | 4 | 4 | - | SP-1 | 0 | XH
+INH | PULX | 5 | 1 | - | OP | 1 | OPC
+INH | PULX | 5 | 2 | - | OP+1 | 1 | IRR
+INH | PULX | 5 | 3 | - | SP | 1 | IRR
+INH | PULX | 5 | 4 | - | SP+1 | 1 | XH
+INH | PULX | 5 | 5 | - | SP+2 | 1 | XL
+INH | RTS | 5 | 1 | - | OP | 1 | OPC
+INH | RTS | 5 | 2 | - | OP+1 | 1 | IRR
+INH | RTS | 5 | 3 | - | SP | 1 | IRR
+INH | RTS | 5 | 4 | - | SP+1 | 1 | NEXTH
+INH | RTS | 5 | 5 | - | SP+2 | 1 | NEXTL
+INH | WAI | 9 | 1 | - | OP | 1 | OPC
+INH | WAI | 9 | 2 | - | OP+1 | 1 | NEXTOPC
+INH | WAI | 9 | 3 | - | SP | 0 | RETL
+INH | WAI | 9 | 4 | - | SP-1 | 0 | RETH
+INH | WAI | 9 | 5 | - | SP-2 | 0 | XL
+INH | WAI | 9 | 6 | - | SP-3 | 0 | XH
+INH | WAI | 9 | 7 | - | SP-4 | 0 | A
+INH | WAI | 9 | 8 | - | SP-5 | 0 | B
+INH | WAI | 9 | 9 | - | SP-6 | 0 | CC
+INH | MUL | 10 | 1 | - | OP | 1 | OPC
+INH | MUL | 10 | 2 | - | OP+1 | 1 | IRR
+INH | MUL | 10 | 3 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 4 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 5 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 6 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 7 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 8 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 9 | - | FFFF | 1 | RSTL
+INH | MUL | 10 | 10 | - | FFFF | 1 | RSTL
+INH | RTI | 10 | 1 | - | OP | 1 | OPC
+INH | RTI | 10 | 2 | - | OP+1 | 1 | IRR
+INH | RTI | 10 | 3 | - | SP | 1 | IRR
+INH | RTI | 10 | 4 | - | SP+1 | 1 | CC
+INH | RTI | 10 | 5 | - | SP+2 | 1 | B
+INH | RTI | 10 | 6 | - | SP+3 | 1 | A
+INH | RTI | 10 | 7 | - | SP+4 | 1 | XH
+INH | RTI | 10 | 8 | - | SP+5 | 1 | XL
+INH | RTI | 10 | 9 | - | SP+6 | 1 | NEXTH
+INH | RTI | 10 | 10 | - | SP+7 | 1 | NEXTL
+INH | SWI | 12 | 1 | - | OP | 1 | OPC
+INH | SWI | 12 | 2 | - | OP+1 | 1 | IRR
+INH | SWI | 12 | 3 | - | SP | 0 | RETL
+INH | SWI | 12 | 4 | - | SP-1 | 0 | RETH
+INH | SWI | 12 | 5 | - | SP-2 | 0 | XL
+INH | SWI | 12 | 6 | - | SP-3 | 0 | XH
+INH | SWI | 12 | 7 | - | SP-4 | 0 | A
+INH | SWI | 12 | 8 | - | SP-5 | 0 | B
+INH | SWI | 12 | 9 | - | SP-6 | 0 | CC
+INH | SWI | 12 | 10 | - | SP-7 | 1 | IRR
+INH | SWI | 12 | 11 | - | FFFA | 1 | SUBH
+INH | SWI | 12 | 12 | - | FFFB | 1 | SUBL
+
+# ---------------------------------------------------------------- relative
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 1 | - | OP | 1 | OPC
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 2 | - | OP+1 | 1 | BROFF
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 3 | - | FFFF | 1 | RSTL
+REL | BSR | 6 | 1 | - | OP | 1 | OPC
+REL | BSR | 6 | 2 | - | OP+1 | 1 | BROFF
+REL | BSR | 6 | 3 | - | FFFF | 1 | RSTL
+REL | BSR | 6 | 4 | - | SUBADDR | 1 | NEXTOPC
+REL | BSR | 6 | 5 | - | SP | 0 | RETL
+REL | BSR | 6 | 6 | - | SP-1 | 0 | RETH
+
+# ---------------------------------------------------------------- notes / gaps
+# * Printed as-is (verify against the 1984 MC6801 datasheet table and MAME):
+#   - direct JSR cycle 2 data "Irrelevant Data"; TSX cycle 3 address SP (not FFFF); DES / INS cycle 3 address
+#     "Previous Register Contents" (not FFFF); "BMT" in the branch list is a typo for BMI.
+#   - TST footnote: from the MC6801 datasheet (Table 14, 1984 Single-Chip Microcontroller Data pp. 3-83 .. 3-87,
+#     PDF pages 131-135), which otherwise matches Appendix F row for row (checked 2026-12-02).
+#   - interrupt entry, RESET, WAI exit, the on-chip timer / SCI / port timing: not in Table F-1 (RM chapters + datasheet).
+# * vs the 6800: no VMA (FFFF reads instead), shorter sequences (branches 3, JSR ext 6, INX 3, PSH 3, PUL 4,
+#   indexed 1 cycle shorter), new ops ABX ASLD LSRD PSHX PULX MUL LDD STD ADDD SUBD, JSR direct, BRN.
+
+# ---------------------------------------------------------------- hardware sequences (transcribed 2026-12-02)
+# Not in Table F-1: interrupt entry, RESET, WAI exit -> MC6801RM Figures 5-12 (p. 5-14, PDF 161), 5-15 (p. 5-20,
+# PDF 167), 3-4 (p. 3-9, PDF 54) and the text of section 5.3 (pp. 5-7 .. 5-16).  Internal buses as drawn; the 6801 has
+# no VMA, so the "irrelevant data" cycles are reads of the address shown.
+# Interrupt sampling (5.3): NMI, IRQ1, IRQ2 are sampled at every E fall; NMI goes through an edge detector; each sets
+#   an S-R flip-flop.  IRQ1 has one extra synchronising cycle: Figure 5-12 shows IRQ1 low tPCS before the E fall that
+#   ends the SECOND-TO-LAST cycle of the current instruction, NMI / IRQ2 low tPCS before the E fall that ends its LAST
+#   cycle (window W1 = IRQ1, W2 = NMI / IRQ2, Figure 5-7).  IRQ2 = timer / SCI (internal, not latched or synchronised
+#   on the way to the priority encoder).
+# Flip-flops: NMI f/f reset by Reset and by cycle 10 of any interrupt sequence except SWI; IRQ1 / IRQ2 f/f held reset
+#   while I = 1 (and by Reset).  "If both Set and Reset exist the flip-flop is reset."
+# Vector (5.3.1): chosen in cycle 10 of the sequence by a priority encoder from NMI f/f, IRQ1 f/f, ICF.EICI, OCF.EOCI,
+#   TOF.ETOI; any other IRQ2 case = SCI ($FFF0).  A higher-priority request recognised by cycle 10 is serviced instead
+#   (IRQ2: even in cycle 11); an IRQ2 whose flag / enable was cleared before cycle 10 gives the SCI vector (spurious).
+# ITMP (5.4.1): instructions that clear I (CLI, TAP, RTI) go through ITMP: the clear takes effect one E cycle later;
+#   setting is immediate.  TAP; TAP; ... : the next instruction always runs (unless NMI).  SWI completes before any
+#   other interrupt is recognised (it sets I, so only NMI can follow at once).
+# Vectors: FFFE reset, FFFC NMI, FFFA SWI, FFF8 IRQ1, FFF6 ICF, FFF4 OCF, FFF2 TOF, FFF0 SCI.
+#
+# Interrupt sequence (Figure 5-12), 12 cycles; cycle 1 follows the last cycle of the current instruction:
+IRQ | IRQ NMI | 12 | 1 | - | NEXTPC | 1 | IGNORED
+IRQ | IRQ NMI | 12 | 2 | - | NEXTPC | 1 | IGNORED
+IRQ | IRQ NMI | 12 | 3 | - | SP | 0 | RETL
+IRQ | IRQ NMI | 12 | 4 | - | SP-1 | 0 | RETH
+IRQ | IRQ NMI | 12 | 5 | - | SP-2 | 0 | XL
+IRQ | IRQ NMI | 12 | 6 | - | SP-3 | 0 | XH
+IRQ | IRQ NMI | 12 | 7 | - | SP-4 | 0 | A
+IRQ | IRQ NMI | 12 | 8 | - | SP-5 | 0 | B
+IRQ | IRQ NMI | 12 | 9 | - | SP-6 | 0 | CC
+IRQ | IRQ NMI | 12 | 10 | - | SP-7 | 1 | IRR
+IRQ | IRQ NMI | 12 | 11 | - | VEC | 1 | SUBH
+IRQ | IRQ NMI | 12 | 12 | - | VEC+1 | 1 | SUBL
+#   Figure 5-12: cycles 1 and 2 both show "Op Code Addr" / "Op Code" (the fetched op code is not executed); cycle 10
+#   "I-Bit Set", address SP(n-7), "Irrelevant Data", R/W high again.
+# RESET (Figure 3-4 + text p. 3-8): RESET is synchronised with E (setup tPCS before an E fall, recognised at the
+#   following E fall); while low the internal address bus shows FFFE (R/W read).  After it is recognised high:
+RST | RESET | 2 | 1 | - | FFFE | 1 | SUBH
+RST | RESET | 2 | 2 | - | FFFF | 1 | SUBL
+#   then the first op code fetch.  Mode latched from P20-P22 on the RESET rising edge (setup tMPS / hold tMPH);
+#   readable in Port 2 data bits 7-5 (bit 7 = P22).  RESET low at least 3 E cycles for the full internal sequence.
+#   NMI edges while RESET is low are ignored; an NMI edge within two E cycles after RESET rises is taken before the
+#   first instruction.  I = 1 after reset.
+# WAI (Figure 5-15): cycles 1-9 = Table F-1 WAI (op code, op code + 1, stack PC X A B CC); from cycle 10 the CPU
+#   reads SP(n-7) ("irrelevant data") every cycle until an unmasked interrupt is recognised.  With IRQ1 low tPCS before
+#   the E fall ending cycle n: n+1 SP(n-7), n+2 SP(n-7) (I-bit set), n+3 vector MSB, n+4 vector LSB, n+5 first
+#   instruction of the routine.  NMI / IRQ2 one cycle later in the figure (low before the E fall ending n+1), same
+#   n+2 .. n+5 (text: 5 cycles to the first op code for NMI / IRQ2, 6 for IRQ1).
+WAIX | WAIEXIT | 3 | 1 | - | SP | 1 | IRR
+WAIX | WAIEXIT | 3 | 2 | - | VEC | 1 | SUBH
+WAIX | WAIEXIT | 3 | 3 | - | VEC+1 | 1 | SUBL
+#   (WAIX = the cycles after the one in which the synchronised request is seen; the wait cycles are SP(n-7) reads.)

@@ -1,0 +1,181 @@
+
+
+
+
+             NAM  TOWER
+              OPT  P,O,NOG
+*
+*
+*      PROGRAM TO CALCULATE THE MOVES FOR THE 'TOWERS
+*        OF HANOI ' PROBLEM. THE EXERCISER IS THE 
+*        TARGET DEVICE. THE PROGRAM EMPLOYEES RECURSION.
+*        ( A SUBROUTINE CALLS ITSELF). THIS IS ACOMP-
+*        LISHED BY PUTTING AND KEEPING THE VARIABLES
+*        ON THE STACK. GENERALLY THE X-REG POINTS
+*        TO A PLACE ON THE STACK SUCH THAT:
+*        0,X = PC HIGH
+*        1,X = PC LOW
+*        2,X = K
+*        3,X = J
+*        4,X = I
+*        5,X = N (NBR OF DISCS)
+*
+*
+*      SOME OF THE COMMENTS RELATE TO THE HIGHER LEVEL
+*        LANGUAGE 'PASCAL'. THE PROGRAM WAS PATTERNED
+*        AFTER A PASCAL PRG.
+*
+*      BY JOEL BONEY FOR MOTOROLA INC. - MAR 15 1976
+*
+*
+PDATA    EQU  $FA33     EXBUG PRINT DATA ROUTINE
+INCHNP  EQU  $FAA0     EXBUG INPUT CHAR ROURINE
+              ORG  $1000
+*
+MAIN      LDS  #$FFF    SET STACK
+              BSR  GETN      GO GET NBR OF DISCS
+*      CALL TH(N,I,J,K)
+              PSHA           PUT N ON STACK
+              LDAA #1        I=1
+              PSHA
+              INCA           J=2
+              PSHA
+              INCA           K=3
+              PSHA
+              BSR  TH        INITIAL CALL
+              LDX  #EOMSG    ALL DONE MSG
+              JSR  PDATA
+              JMP  MAIN
+*
+*      SUBROUTINE TO SOLVE THE TOWERS
+*
+TH          TSX            GET CURRENT PTR TO STACK
+              LDAA 5,X       GET N
+*      IF N=1 THEN PRINT N GOES FROM I TO J.
+              CMPA #1
+              BNE  ELSE
+              BSR  NGOSIJ    PRINT MSG
+              BRA  OUT       SKIP ELSE
+*      ELSE CALL TH(N-1,I,K,J)
+ELSE      DECA           N=N-1
+              PSHA
+              LDAA 4,X       I
+              PSHA
+              LDAA 2,X       SWAP K FOR J
+              PSHA
+              LDAA 3,X       SWAP J FOR K
+              PSHA
+              BSR  TH        RECURSIVE CALL 1
+              TSX            GET NEW PT ON STACK
+*      WRITE N GOES FROM I TO J
+              BSR  NGOSIJ
+*      CALL TH(N=1,K,J,I)
+              LDAA 5,X       N=N-1
+              DECA
+              PSHA
+              LDAA 2,X       SWAP K FOR I
+              PSHA
+              LDAA 3,X       J
+              PSHA
+              LDAA 4,X       SWAP I FOR K
+              PSHA
+              BSR  TH        RECURSIVE CALL 2
+              TSX            GET NEW PTR ON STACK
+*      END
+OUT        INS            POP OFF PREVIOUS ARGS
+              INS
+              INS
+              INS
+              INS
+              INS
+              LDX  0,X
+              JMP  0,X       DO RTS THIS WAY
+*
+*
+*      SUBROUTINE TO GET N AND PRINT HEADER
+*
+*
+GETN      LDX  #MSG2     PRINT HEADER
+              JSR  PDATA
+              JSR  INCHNP    GET ANS
+              SUBA #$30      MAKE ASCII INTO NBR
+              BLS GETN      VALID?
+              CMPA #9
+              BHI  GETN      VALID?
+              RTS
+*
+*
+*      SUBROUTINE TO PRINT 'N' GOES FROM 'I' TO 'J'
+*
+*
+NGOSIJ  LDAB #$30      ASCII NBR BIAS
+              LDAA 5,X       GET N
+              ABA            MAKE ASCII
+              STAA LITN      LITERAL N
+              LDAA 4,X
+              ABA
+              STAA LITI      LITERAL I
+              LDAA 3,X
+              ABA
+              STAA LITJ      LITERAL J
+              STX  TEMP
+              LDX  #LITN     PRINT OUT MSG
+              JSR  PDATA
+              LDX  TEMP
+              RTS
+TEMP      RMB  2
+*      N GOES FROM I TO J MSG
+LITN      RMB  1
+              FCC  ' GOES FROM '
+LITI      RMB  1
+              FCC  ' TO '
+LITJ      RMB  1
+              FCB  $04
+*      ALL DONE MSG
+EOMSG    FCC  'EVERYONE IS ON TWO. ALL DONE.'
+              FCB  $0A,$04
+*      HEADER MSG AND GET NBR OF DISCS
+*
+MSG2   FCB $0A,$0A,$0A
+       FCC 'THIS PROGRAM SOLVES THE TOWER OF HANOI PROBLEM.'
+       FCC ' THE TOWER OF HANOI PROBLEM' 
+       FCB $0D,$0A
+       FCC 'REQUIRES MOVEMENT OF N DISCS FROM ONE PEG TO ANOTHER'
+       FCC ' USING A 3RD PEG. '
+       FCB $0D,$0A
+       FCC 'DISCS ON THE ORIGIN ARE STORED FROM BOTTOM TO TOP '
+       FCC 'IN DECREASING SIZE.'
+       FCB $0D,$0A
+       FCC 'THE RULES ARE:'
+       FCB $0A,$0D
+       FCC '    ONLY ONE DISC CAN BE MOVED AT A TIME.'
+       FCB $0A,$0D
+       FCC '    YOU CAN NOT PUT A BIGGER DISC ON A SMALLER ONE.'
+       FCB $0D,$0A
+       FCC '    THE DISCS ON THE DESTINATION PEG MUST BE IN '
+       FCC 'DECREASING ORDER ON COMPLETION.'
+       FCB $0D,$0A,$0A
+       FCC 'EXAMPLE: '
+       FCB $0D,$0A
+       FCC '     !         !         !'
+       FCB $0D,$0A
+       FCC '     !         !         !'
+       FCB $0D,$0A
+       FCC '1   XXX        !         !'
+       FCB $0D,$0A
+       FCC '2  XXXXX       !         !'
+       FCB $0D,$0A
+       FCC '3 XXXXXXX      !         !'
+       FCB $0D,$0A
+       FCC '---------- --------- ---------'
+       FCB $0D,$0A
+       FCC '     1         2         3'
+       FCB $0D,$0A,$0A
+       FCC 'PROBLEM IS TO MOVE DISCS 1,2,3 FROM PEG 1 TO 2 USING'
+       FCC 'PEG 3 AS INTERMEDIARY.'
+       FCB $0A,$0A,$0D,$0A
+       FCC 'TYPE IN NUMBER OF DISCS TO BE SOLVED:'
+       FCB 4
+              END
+              MON
+

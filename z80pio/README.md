@@ -23,7 +23,7 @@ Imported 2026-10-29 from `SegaSystem1-2` (`rtl/cpu/z80pio/`).
 
 ## Fleet copies
 
-- Identical: SegaSystem1-2
+- Identical: SegaSystem1-2 (pool slot `z80pio_0`, master type `z80pio_i_t` / `_o_t` since 2026-12-01)
 - Different: -
 
 ## License

@@ -1,0 +1,41 @@
+
+       NAM FPCMP
+       XDEF FPCMP,FPRA,FPRB
+*********************************************
+*      FLOATING POINT COMPARISON ROUTINE
+*      OPERATION: (FPRA)-(FPRB)
+*      CONDITION CODES ON EXIT SET TO ALLOW
+*      THE FOLLOWING CONDITIONAL BRANCH
+*      INSTRUCTIONS: BEQ,BGE,BGT,BLE,BLT,BNE
+*
+*      PROGRAMMER: B.E.GUYMON II
+*      REVISED BY: DON L. JACKSON, MOTOROLA
+*      REV. 1.1 - 12/4/78
+*********************************************
+       SPC 1
+BPW    EQU 4 BYTES PER FP WORD
+       SPC 1
+       DSCT
+FPRA   RMB BPW WORD A
+FPRB   RMB BPW WORD B
+       SPC 1
+       PSCT
+FPCMP  LDX #FPRA
+       LDAB FPRB
+FPCMP1 LDAA 0,X
+       CMPA BPW,X
+       BNE FPCMP2
+       INX
+       CPX #FPRA+BPW
+       BNE FPCMP1
+       RTS N=0,Z=1,V=0
+       SPC 1
+FPCMP2 ORAB FPRA V=0
+       BNE FPCMP3
+       INCB EXP BYTES BOTH ZERO,MAKE NON-0
+FPCMP3 BCC FPCMP4
+       NEGB INVERT N BIT
+FPCMP4 RTS Z=0
+       SPC 1
+       END
+

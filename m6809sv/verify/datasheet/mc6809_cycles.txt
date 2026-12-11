@@ -1,0 +1,154 @@
+# MC6809 cycle-by-cycle bus operation — transcribed from the MC6809 datasheet, "Cycle-by-cycle operation" text +
+# Figure 17 (SYNC timing) + Figure 18 sheets 1-5 (cycle-by-cycle performance flowchart), pp. 3-252 .. 3-258 of the
+# 1983 Motorola 8-Bit Microprocessor and Peripheral Data (PDF pages 296-302 of
+# Claude/m6800sv/docs/1983_Motorola_8-Bit_Microprocessor_and_Peripheral_Data.pdf). Transcribed 2026-12-02.
+# Applies to MC6809 / MC6809E (the 6809E datasheet, PDF pages 328-334, repeats the chart: cross-check pending).
+#
+# The datasheet gives a FLOWCHART, so this file lists flowchart SEGMENTS; an instruction = its segments in order.
+# Each step: "data-bus meaning @ address-bus".  Datasheet text (p. 3-252): "VMA is an indication of FFFF16 on the
+# address bus, R/W = 1 and BS = 0" -> every "Don't Care @ FFFF" step is such a dead cycle (a READ of FFFF).
+#   NNNN     = address of the opcode (the first opcode byte, i.e. a $10/$11 prefix when there is one)
+#   (n)      = the address used instead when the opcode is two bytes (prefixed): "NNNN+1(2)" = NNNN+1, or NNNN+2
+#              with a prefix.  Stack = the stack pointer in use (S, or U for PSHU / PULU), stepping one byte per cycle.
+#   DC       = Don't Care (data ignored).  (W) = write cycle, everything else is a read.
+#   XXXX     = indirect pointer address, FFFX = interrupt / SWI vector address (high byte), FFFX+1 low byte.
+#   EA       = effective address (sheet 5 table).  Sub = subroutine destination address.
+
+# ------------------------------------------------ sheet 1: fetch and prefixes
+FETCH        : Opcode @ NNNN
+PREFIX       : (when opcode = $10 or $11) Opcode 2nd byte @ NNNN+1 ; repeats while the 2nd byte is again $10 / $11
+               (each extra prefix byte costs one more cycle — chart loop)
+
+# ------------------------------------------------ sheet 1: relative
+BRANCH8      : Offset @ NNNN+1 ; DC @ FFFF                                   (Bcc, BRA, BRN, BSR: always 3 to here)
+BRANCH16     : Offset High @ NNNN+1(2) ; Offset Low @ NNNN+2(3) ; DC @ FFFF ; [taken: DC @ FFFF]
+               (LBcc prefixed; LBRA / LBSR are single-byte opcodes; "take branch? no" skips the second DC)
+               LBRA / LBSR always take the branch.
+BSR_TAIL     : (BSR, LBSR) DC @ Sub ; DC @ FFFF ; Return Addr Low (W) @ Stack ; Return Addr High (W) @ Stack
+
+# ------------------------------------------------ sheet 2: inherent
+ABX          : DC @ NNNN+1 ; DC @ FFFF
+RTS          : DC @ NNNN+1 ; PC High @ Stack ; PC Low @ Stack ; DC @ FFFF
+INH2         : DC @ NNNN+1          (ASLA/B ASRA/B CLRA/B COMA/B DAA DECA/B INCA/B LSLA/B LSRA/B NEGA/B NOP ROLA/B
+                                     RORA/B SEX TSTA/B)
+MUL          : DC @ NNNN+1 ; DC @ FFFF x 9
+SWI          : DC @ NNNN+1(2) ; DC @ FFFF ; PC Low (W) ; PC High (W) ; U Low (W) ; U High (W) ; Y Low (W) ; Y High (W) ;
+               X Low (W) ; X High (W) ; DP (W) ; B (W) ; A (W) ; CC (W)  [all @ Stack] ; DC @ FFFF ;
+               Interrupt Vector High @ FFFX ; Interrupt Vector Low @ FFFX+1 ; DC @ FFFF        (SWI, SWI2, SWI3)
+RTI          : DC @ NNNN+1 ; CCR @ Stack ; [E=1: A ; B ; DP ; X High ; X Low ; Y High ; Y Low ; U High ; U Low  @ Stack] ;
+               PC High @ Stack ; PC Low @ Stack ; DC @ Stack
+SYNC         : DC @ NNNN+1 ; DC @ 3-State (repeats until an interrupt is present) ; DC @ 3-State
+               Figure 17: after the opcode fetch and one execute cycle the bus floats (BA = 1, BS = 0, R/W high-Z)
+               for the "sync acknowledge"; when an interrupt arrives: last cycle of SYNC, then (Note 1) if the mask bit
+               is set the next cycle is an instruction fetch from PC+1, else interrupt processing starts as cycle "m"
+               of Figures 9 / 10.  Note 2: a masked IRQ / FIRQ need only be low one cycle to leave SYNC; to be TAKEN
+               (mask clear) IRQ / FIRQ must be held low three cycles.
+CWAI         : CC Mask @ NNNN+1 ; DC @ NNNN+2 ; DC @ FFFF ; PC Low (W) ; PC High (W) ; U Low (W) ; U High (W) ;
+               Y Low (W) ; Y High (W) ; X Low (W) ; X High (W) ; DP (W) ; B (W) ; A (W) ; CC (W)  [@ Stack] ;
+               DC @ FFFF (repeats until an interrupt is present) ; Interrupt Vector High @ FFFX ;
+               Interrupt Vector Low @ FFFX+1 ; DC @ FFFF
+
+# ------------------------------------------------ sheet 3: immediate-mode register ops
+TFR          : Post Byte @ NNNN+1 ; DC @ FFFF x 4
+EXG          : Post Byte @ NNNN+1 ; DC @ FFFF x 6
+PUL          : Post Byte @ NNNN+1 ; DC @ FFFF ; DC @ FFFF ; then per post-byte bit, LSB first, each @ Stack:
+               b0 CC ; b1 A ; b2 B ; b3 DP ; b4 X High, X Low ; b5 Y High, Y Low ; b6 U/S High, U/S Low ;
+               b7 PC High, PC Low ;  then DC @ Stack                                         (PULS, PULU)
+PSH          : Post Byte @ NNNN+1 ; DC @ FFFF ; DC @ FFFF ; DC @ Stack ; then per post-byte bit, MSB first, writes @ Stack:
+               b7 PC Low, PC High ; b6 U/S Low, U/S High ; b5 Y Low, Y High ; b4 X Low, X High ; b3 DP ; b2 B ;
+               b1 A ; b0 CC                                                                   (PSHS, PSHU)
+IMM          : (all other immediate instructions) no extra step: EA = NNNN+1 -> sheet 5
+
+# ------------------------------------------------ sheet 3: direct / extended address formation
+DIRECT       : Address Low @ NNNN+1(2) ; DC @ FFFF                                    -> sheet 5 with EA = DP:low
+EXTENDED     : Address High @ NNNN+1(2) ; Address Low @ NNNN+2(3) ; DC @ FFFF         -> sheet 5 with EA = high:low
+
+# ------------------------------------------------ sheet 4: indexed address formation (after Post Byte @ NNNN+1(2))
+IDX_0        : DC @ NNNN+2(3)                                                         ,R
+IDX_5        : DC @ NNNN+2(3) ; DC @ FFFF                                             5-bit offset,R
+IDX_8        : Offset @ NNNN+2(3) ; DC @ FFFF                                         8-bit offset,R
+IDX_16       : Offset High @ NNNN+2(3) ; Offset Low @ NNNN+3(4) ; DC @ NNNN+4(5) ; DC @ FFFF ; DC @ FFFF
+IDX_AB       : DC @ NNNN+2(3) ; DC @ FFFF                                             A,R / B,R
+IDX_D        : DC @ NNNN+2(3) ; DC @ NNNN+3(4) ; DC @ NNNN+4(5) ; DC @ FFFF ; DC @ FFFF    D,R
+IDX_INC1     : DC @ NNNN+2(3) ; DC @ FFFF ; DC @ FFFF                                 ,R+ / ,-R
+IDX_INC2     : DC @ NNNN+2(3) ; DC @ FFFF ; DC @ FFFF ; DC @ FFFF                     ,R++ / ,--R
+IDX_PC16     : Offset High @ NNNN+2(3) ; Offset Low @ NNNN+3(4) ; DC @ NNNN+4(5) ; DC @ FFFF ; DC @ FFFF ; DC @ FFFF
+IDX_EXTIND   : Address High @ NNNN+2(3) ; Address Low @ NNNN+3(4) ; DC @ NNNN+4(5)    [address] (always indirect)
+IDX_PC8      : Offset @ NNNN+2(3) ; DC @ FFFF                                         8-bit offset,PCR
+INDIRECT     : (indirect forms) Indirect High @ XXXX ; Indirect Low @ XXXX+1 ; DC @ FFFF
+               XXXX = R / R+8-bit / R+16-bit / R+A / R+B / R+D / R (inc: R is incremented AFTER the access) / R-2 /
+               PC+8 / PC+16 / the 16-bit address (extended indirect)
+
+# ------------------------------------------------ sheet 5: operation on the effective address
+ANDCC_ORCC   : Data @ NNNN+1 ; DC @ NNNN+2                                            (immediate only)
+JMP          : (nothing more)
+READ8        : Data @ EA                       (ADCA/B ADDA/B ANDA/B BITA/B CMPA/B EORA/B LDA/B ORA/B SBCA/B SUBA/B)
+STORE8       : Register (W) @ EA                                                       (STA/B; not immediate)
+LOAD16       : Register High @ EA ; Register Low @ EA+1                               (LDD LDS LDU LDX LDY)
+STORE16      : Register High (W) @ EA ; Register Low (W) @ EA+1                       (STD STS STU STX STY; not imm.)
+RMW          : Data @ EA ; DC @ FFFF ; Data (W) @ EA       (ASL ASR CLR COM DEC INC LSL LSR NEG ROL ROR; not imm.)
+TST          : Data @ EA ; DC @ FFFF ; DC @ FFFF                                       (not immediate)
+ARITH16      : Data High @ EA ; Data Low @ EA+1 ; DC @ FFFF              (ADDD CMPD CMPS CMPU CMPX CMPY SUBD)
+JSR          : DC @ Sub ; DC @ FFFF ; PC Low (W) @ Stack ; PC High (W) @ Stack          (not immediate)
+LEA          : DC @ FFFF                                          (LEAS LEAU LEAX LEAY; indexed only)
+               EA table: ,R / 5-bit = R ; 8-bit = R + post byte (sic: offset byte) ; 16-bit = R + high:low ;
+               A/B/D,R = R + A/B/D ; ,R+ / ,R++ = R (incremented after the access) ; ,-R = R-1 ; ,--R = R-2 ;
+               PC 8 / 16 = PC + offset ; direct = DP:low ; extended = high:low ; immediate = NNNN+1
+
+# ------------------------------------------------ worked examples printed in the datasheet (p. 3-252)
+# Example 2, DEC $A000 (extended), memory $A000 = $80:
+#   8000 7A R opcode ; 8001 A0 R ; 8002 00 R ; FFFF * R VMA ; A000 80 R ; FFFF * R VMA ; A000 7F W
+# Example 1, LBSR CAT at $8000 (CAT = $A000), SP = F000 before:
+#   8000 17 R ; 8001 20 R ; 8002 00 R ; FFFF * R ; FFFF * R ; A000 * R ; FFFF * R ; EFFF 80 W ; EFFE 03 W
+#   !! The example prints EFFF = 80 "Stack High Order Byte" then EFFE = 03 "Stack Low Order Byte", while the flowchart
+#      (and the 6809's big-endian stack) push Return Addr LOW first at S-1 = EFFF, then HIGH at EFFE.  One of the two is
+#      a datasheet error (the example's offset bytes 20 00 also don't reach $A000 from $8003) -> settle with MAME.
+#   SETTLED 2026-12-02: the Hitachi HD6309 data book's copy of the same example (U70-B p. 323, offset 1F FD) prints
+#      EFFF = 03 Stack Low Order Byte, EFFE = 80 High: the flowchart is right, the Motorola example's bytes are wrong.
+#      MAME agrees (low byte pushed first).
+
+# ------------------------------------------------ cross-checks (2026-12-02)
+# MC6809E datasheet chart (Figure 17 sheets 1-5, PDF pp. 330-334): identical to the MC6809 chart in every step checked
+#   (relative / BSR sheet and indexed sheet compared image to image).
+# Hitachi HD6309 data book (1987 U70-B, Figure 19, pp. 324-328 = PDF pp. 335-339): identical to Motorola's chart except
+#   BSR_TAIL step 1  "DC @ Sub. Dest. Addr."  -> Hitachi "DC @ FFFF"  (its LBSR example also shows FFFF there)
+#   IDX_16 / IDX_D / IDX_PC16 / IDX_EXTIND step 3  "DC @ NNNN+4(5)"  -> Hitachi "DC @ FFFF"
+#   -> m6809sv: MODEL MC6809 / MC6809E / KONAMI1 use the Motorola chart, HD6309 the Hitachi chart (expand_6809.py style).
+#   BUT Motorola's own MC6809E Figure 12 (BUSY timing, ASL [extended indirect], p. 3-278 = PDF p. 322) prints $FFFF in
+#   the "NNNN+4(5)" cycle (m+4, after $0203) and $FFFF in the RMW middle cycle: the NNNN+4(5) boxes are taken as a
+#   flowchart error for all four forms (FFFF in both styles; #unverified).  Only BSR_TAIL step 1 differs by MODEL.
+# MAME vs the charts (verify/dscmp/ds_vs_mame.py): every cycle count and every real access agree; MAME's dummy-cycle
+#   ADDRESS differs in 6 places from both charts (K1-K6 in verify/dscmp/README.md) and follows Hitachi in the 2 above.
+#   Hardware interrupt entries (Figures 9 / 10), SYNC (Figure 17 incl. Note 1) and CWAI agree with MAME exactly.
+
+# ------------------------------------------------ not in Figure 18
+# Hardware interrupts (NMI / FIRQ / IRQ entry), RESET, HALT, DMA/BREQ, MRDY: datasheet Figures 9-16 (to transcribe).
+
+# ------------------------------------------------ hardware sequences (Figures 6, 8, 9, 10 + text p. 3-241; PDF pp. 283-287)
+IRQ_NMI      : (Figure 9; cycle "m" follows the last cycle of the current instruction)
+               m: PC (R) ; m+1: PC (R) ; m+2: VMA @ FFFF ; m+3..m+14 writes @ SP-1 .. SP-12:
+               PCL, PCH, USL, USH, IYL, IYH, IXL, IXH, DP, ACCB, ACCA, CCR ; m+15: VMA @ FFFF ;
+               m+16: new PCH @ FFFC (NMI) / FFF8 (IRQ) ; m+17: new PCL @ FFFD / FFF9 ; m+18: VMA @ FFFF ; n: new PC
+               (19 cycles m .. m+18).  BS = 1 during m+16 .. m+17 (vector fetch = interrupt acknowledge, BA = 0).
+FIRQ         : (Figure 10) m: PC ; m+1: PC ; m+2: VMA @ FFFF ; m+3 PCL @ SP-1 (W) ; m+4 PCH @ SP-2 (W) ;
+               m+5 CCR @ SP-3 (W) ; m+6 VMA @ FFFF ; m+7 new PCH @ FFF6 ; m+8 new PCL @ FFF7 ; m+9 VMA @ FFFF ;
+               then new PC (10 cycles).  BS = 1 during m+7 .. m+8.
+RESET        : (Figure 6) FFFE on the bus (R/W = 1) while RESET is low (Note 3); after RESET goes high three more FFFE
+               cycles, then new PC Hi @ FFFE ; new PC Lo @ FFFF ; VMA @ FFFF ; first instruction @ new PC.
+               BS = 1 (with BA = 0) during the vector fetch.  Note 1: parts with date codes prefixed 7F or 5A come out
+               of RESET one cycle sooner.
+HALT         : (Figure 8) HALT sampled (tPCS before E fall) during the current instruction: the instruction completes,
+               then one dead cycle, then halted: BA = BS = 1, bus three-state.  On release: dead cycle, then fetch.
+               Single-step: HALT high for one cycle -> dead cycle, fetch, execute, dead cycle, halted again.
+INTERRUPT RULES (text p. 3-241, footnote):
+  - NMI, FIRQ, IRQ are sampled on the falling edge of Q; one cycle is needed for synchronization; a pending interrupt is
+    serviced after the current instruction completes (unless SYNC / CWAI is in progress).
+  - IRQ / FIRQ that do not stay low until the current instruction completes may not be recognized.  NMI is edge
+    latched and need only be low one cycle (minimum pulse width: one E cycle; if it misses tPCS vs Q it is seen
+    one cycle later).
+  - After reset NMI is not recognized until the first load of S (LDS).  No interrupt is recognized or latched between
+    the falling edge of RESET and the rising edge of BS for the reset acknowledge.
+  - Priority: NMI > FIRQ > IRQ; NMI stacks the entire state; FIRQ stacks CC (E = 0) + PC only.
+  - BA / BS decode: 00 normal, 01 interrupt or reset acknowledge (vector fetch), 10 SYNC acknowledge, 11 halt / bus grant.
+VECTORS (Table 1): FFFE/F RESET, FFFC/D NMI, FFFA/B SWI, FFF8/9 IRQ, FFF6/7 FIRQ, FFF4/5 SWI2, FFF2/3 SWI3,
+  FFF0/1 reserved.

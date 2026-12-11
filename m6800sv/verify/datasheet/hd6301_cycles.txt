@@ -1,0 +1,277 @@
+# HD6301V1 / HD6303R / HD63701V0 cycle-by-cycle bus operation — transcribed from the Hitachi HD6301/HD6303 Series
+# Handbook (1989), section 3 "HD6301V1/HD6303R User's Manual", Table 3-3-1 "Cycle by Cycle Operation", printed pages
+# 176-181 (PDF pages 195-200 of Claude/m6800sv/docs/1989_U07_HD6301_HD6303_Series_Handbook_1989.pdf). 2026-12-03.
+# Checked row for row against the page scans (the PDF text layer has OCR slips: LOA, NGE, aIM, BMT).
+#
+# HITACHI FRAMING (differs from the Motorola tables): the 6301 prefetches.  Cycle 1 of an instruction is the cycle after
+# its op code was fetched (address "Op Code Address + 1"); the op code itself was fetched by the PREVIOUS instruction's
+# "Next Op Code" cycle, which is not always its last cycle (DAA / XGDX / PULA / PULX / MUL / WAI fetch in cycle 1 and
+# then run internal cycles).  So OP+k below is relative to the instruction's own op code; at cycle 1 the program
+# counter already points at OP+1.  Data symbols as in mc6801_cycles.txt plus:
+#   FETCH    the read that fetches the NEXT op code ("Next Op Code" / "First Op Code of ..." / "First Subroutine Op
+#            Code"): the prefetch register is loaded here; exactly one per class (the last such row of the table);
+#   NEXTOPC  a dummy read of the next op code byte that is not the fetch (PSHA / PSHX / RTS / RTI / SWI / WAI / SLP
+#            cycle 1, re-read later);
+#   IMM      the immediate byte of AIM / OIM / EIM / TIM;  SP+n reads use SP + 1 per pull (no read of SP itself).
+# No VMA pin: VMA column "-"; dead cycles read FFFF ("Restart Address (LSB)", RSTL).
+
+# ---------------------------------------------------------------- immediate (printed "IMPLIED" on p.176, sic)
+IMM | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 2 | 1 | - | OP+1 | 1 | OPD
+IMM | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 2 | 2 | - | OP+2 | 1 | FETCH
+IMM | ADDD CPX LDD LDS LDX SUBD | 3 | 1 | - | OP+1 | 1 | OPDH
+IMM | ADDD CPX LDD LDS LDX SUBD | 3 | 2 | - | OP+2 | 1 | OPDL
+IMM | ADDD CPX LDD LDS LDX SUBD | 3 | 3 | - | OP+3 | 1 | FETCH
+
+# ---------------------------------------------------------------- direct
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 1 | - | OP+1 | 1 | EAL
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 2 | - | EA | 1 | OPD
+DIR | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB | 3 | 3 | - | OP+2 | 1 | FETCH
+DIR | STA | 3 | 1 | - | OP+1 | 1 | EAL
+DIR | STA | 3 | 2 | - | EA | 0 | ACC
+DIR | STA | 3 | 3 | - | OP+2 | 1 | FETCH
+DIR | ADDD CPX LDD LDS LDX SUBD | 4 | 1 | - | OP+1 | 1 | EAL
+DIR | ADDD CPX LDD LDS LDX SUBD | 4 | 2 | - | EA | 1 | OPDH
+DIR | ADDD CPX LDD LDS LDX SUBD | 4 | 3 | - | EA+1 | 1 | OPDL
+DIR | ADDD CPX LDD LDS LDX SUBD | 4 | 4 | - | OP+2 | 1 | FETCH
+DIR | STD STS STX | 4 | 1 | - | OP+1 | 1 | EAL
+DIR | STD STS STX | 4 | 2 | - | EA | 0 | REGH
+DIR | STD STS STX | 4 | 3 | - | EA+1 | 0 | REGL
+DIR | STD STS STX | 4 | 4 | - | OP+2 | 1 | FETCH
+DIR | JSR | 5 | 1 | - | OP+1 | 1 | EAL
+DIR | JSR | 5 | 2 | - | FFFF | 1 | RSTL
+DIR | JSR | 5 | 3 | - | SP | 0 | RETL
+DIR | JSR | 5 | 4 | - | SP-1 | 0 | RETH
+DIR | JSR | 5 | 5 | - | EA | 1 | FETCH
+DIR | TIM | 4 | 1 | - | OP+1 | 1 | IMM
+DIR | TIM | 4 | 2 | - | OP+2 | 1 | EAL
+DIR | TIM | 4 | 3 | - | EA | 1 | OPD
+DIR | TIM | 4 | 4 | - | OP+3 | 1 | FETCH
+DIR | AIM EIM OIM | 6 | 1 | - | OP+1 | 1 | IMM
+DIR | AIM EIM OIM | 6 | 2 | - | OP+2 | 1 | EAL
+DIR | AIM EIM OIM | 6 | 3 | - | EA | 1 | CUR
+DIR | AIM EIM OIM | 6 | 4 | - | FFFF | 1 | RSTL
+DIR | AIM EIM OIM | 6 | 5 | - | EA | 0 | NEW
+DIR | AIM EIM OIM | 6 | 6 | - | OP+3 | 1 | FETCH
+
+# ---------------------------------------------------------------- indexed (EA = X + offset, with carry)
+IDX | JMP | 3 | 1 | - | OP+1 | 1 | OFF
+IDX | JMP | 3 | 2 | - | FFFF | 1 | RSTL
+IDX | JMP | 3 | 3 | - | X+OFF | 1 | FETCH
+# TST is printed in the read group with a footnote mark ("TST*", footnote not on the page): 4 cycles, no write
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 1 | - | OP+1 | 1 | OFF
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 2 | - | FFFF | 1 | RSTL
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 3 | - | X+OFF | 1 | OPD
+IDX | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 4 | - | OP+2 | 1 | FETCH
+IDX | STA | 4 | 1 | - | OP+1 | 1 | OFF
+IDX | STA | 4 | 2 | - | FFFF | 1 | RSTL
+IDX | STA | 4 | 3 | - | X+OFF | 0 | ACC
+IDX | STA | 4 | 4 | - | OP+2 | 1 | FETCH
+IDX | ADDD CPX LDD LDS LDX SUBD | 5 | 1 | - | OP+1 | 1 | OFF
+IDX | ADDD CPX LDD LDS LDX SUBD | 5 | 2 | - | FFFF | 1 | RSTL
+IDX | ADDD CPX LDD LDS LDX SUBD | 5 | 3 | - | X+OFF | 1 | OPDH
+IDX | ADDD CPX LDD LDS LDX SUBD | 5 | 4 | - | X+OFF+1 | 1 | OPDL
+IDX | ADDD CPX LDD LDS LDX SUBD | 5 | 5 | - | OP+2 | 1 | FETCH
+IDX | STD STS STX | 5 | 1 | - | OP+1 | 1 | OFF
+IDX | STD STS STX | 5 | 2 | - | FFFF | 1 | RSTL
+IDX | STD STS STX | 5 | 3 | - | X+OFF | 0 | REGH
+IDX | STD STS STX | 5 | 4 | - | X+OFF+1 | 0 | REGL
+IDX | STD STS STX | 5 | 5 | - | OP+2 | 1 | FETCH
+IDX | JSR | 5 | 1 | - | OP+1 | 1 | OFF
+IDX | JSR | 5 | 2 | - | FFFF | 1 | RSTL
+IDX | JSR | 5 | 3 | - | SP | 0 | RETL
+IDX | JSR | 5 | 4 | - | SP-1 | 0 | RETH
+IDX | JSR | 5 | 5 | - | X+OFF | 1 | FETCH
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 1 | - | OP+1 | 1 | OFF
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 2 | - | FFFF | 1 | RSTL
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 3 | - | X+OFF | 1 | CUR
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 4 | - | FFFF | 1 | RSTL
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 5 | - | X+OFF | 0 | NEW
+IDX | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 6 | - | OP+2 | 1 | FETCH
+IDX | TIM | 5 | 1 | - | OP+1 | 1 | IMM
+IDX | TIM | 5 | 2 | - | OP+2 | 1 | OFF
+IDX | TIM | 5 | 3 | - | FFFF | 1 | RSTL
+IDX | TIM | 5 | 4 | - | X+OFF | 1 | OPD
+IDX | TIM | 5 | 5 | - | OP+3 | 1 | FETCH
+IDX | CLR | 5 | 1 | - | OP+1 | 1 | OFF
+IDX | CLR | 5 | 2 | - | FFFF | 1 | RSTL
+IDX | CLR | 5 | 3 | - | X+OFF | 1 | CUR
+IDX | CLR | 5 | 4 | - | X+OFF | 0 | NEW
+IDX | CLR | 5 | 5 | - | OP+2 | 1 | FETCH
+IDX | AIM EIM OIM | 7 | 1 | - | OP+1 | 1 | IMM
+IDX | AIM EIM OIM | 7 | 2 | - | OP+2 | 1 | OFF
+IDX | AIM EIM OIM | 7 | 3 | - | FFFF | 1 | RSTL
+IDX | AIM EIM OIM | 7 | 4 | - | X+OFF | 1 | CUR
+IDX | AIM EIM OIM | 7 | 5 | - | FFFF | 1 | RSTL
+IDX | AIM EIM OIM | 7 | 6 | - | X+OFF | 0 | NEW
+IDX | AIM EIM OIM | 7 | 7 | - | OP+3 | 1 | FETCH
+
+# ---------------------------------------------------------------- extended
+EXT | JMP | 3 | 1 | - | OP+1 | 1 | JMPH
+EXT | JMP | 3 | 2 | - | OP+2 | 1 | JMPL
+EXT | JMP | 3 | 3 | - | EA | 1 | FETCH
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 1 | - | OP+1 | 1 | EAH
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 2 | - | OP+2 | 1 | EAL
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 3 | - | EA | 1 | OPD
+EXT | ADC ADD AND BIT CMP EOR LDA ORA SBC SUB TST | 4 | 4 | - | OP+3 | 1 | FETCH
+EXT | STA | 4 | 1 | - | OP+1 | 1 | EAH
+EXT | STA | 4 | 2 | - | OP+2 | 1 | EAL
+EXT | STA | 4 | 3 | - | EA | 0 | ACC
+EXT | STA | 4 | 4 | - | OP+3 | 1 | FETCH
+EXT | ADDD CPX LDD LDS LDX SUBD | 5 | 1 | - | OP+1 | 1 | EAH
+EXT | ADDD CPX LDD LDS LDX SUBD | 5 | 2 | - | OP+2 | 1 | EAL
+EXT | ADDD CPX LDD LDS LDX SUBD | 5 | 3 | - | EA | 1 | OPDH
+EXT | ADDD CPX LDD LDS LDX SUBD | 5 | 4 | - | EA+1 | 1 | OPDL
+EXT | ADDD CPX LDD LDS LDX SUBD | 5 | 5 | - | OP+3 | 1 | FETCH
+EXT | STD STS STX | 5 | 1 | - | OP+1 | 1 | EAH
+EXT | STD STS STX | 5 | 2 | - | OP+2 | 1 | EAL
+EXT | STD STS STX | 5 | 3 | - | EA | 0 | REGH
+EXT | STD STS STX | 5 | 4 | - | EA+1 | 0 | REGL
+EXT | STD STS STX | 5 | 5 | - | OP+3 | 1 | FETCH
+EXT | JSR | 6 | 1 | - | OP+1 | 1 | SUBH
+EXT | JSR | 6 | 2 | - | OP+2 | 1 | SUBL
+EXT | JSR | 6 | 3 | - | FFFF | 1 | RSTL
+EXT | JSR | 6 | 4 | - | SP | 0 | RETL
+EXT | JSR | 6 | 5 | - | SP-1 | 0 | RETH
+EXT | JSR | 6 | 6 | - | EA | 1 | FETCH
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 1 | - | OP+1 | 1 | EAH
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 2 | - | OP+2 | 1 | EAL
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 3 | - | EA | 1 | CUR
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 4 | - | FFFF | 1 | RSTL
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 5 | - | EA | 0 | NEW
+EXT | ASL ASR COM DEC INC LSR NEG ROL ROR | 6 | 6 | - | OP+3 | 1 | FETCH
+EXT | CLR | 5 | 1 | - | OP+1 | 1 | EAH
+EXT | CLR | 5 | 2 | - | OP+2 | 1 | EAL
+EXT | CLR | 5 | 3 | - | EA | 1 | CUR
+EXT | CLR | 5 | 4 | - | EA | 0 | NEW
+EXT | CLR | 5 | 5 | - | OP+3 | 1 | FETCH
+
+# ---------------------------------------------------------------- inherent ("IMPLIED", pp.179-180)
+# p.179 lists all of these in one 1-cycle group; split here by datapath only (same bus cycle)
+INH | ABA ASL ASR CBA CLC CLI CLR CLV COM DEC INC LSR NEG NOP ROL ROR SBA SEC SEI SEV TAB TAP TBA TPA TST | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | ABX | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | ASLD LSRD | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | DES INS | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | INX DEX | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | TSX | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | TXS | 1 | 1 | - | OP+1 | 1 | FETCH
+INH | DAA XGDX | 2 | 1 | - | OP+1 | 1 | FETCH
+INH | DAA XGDX | 2 | 2 | - | FFFF | 1 | RSTL
+INH | PULA PULB | 3 | 1 | - | OP+1 | 1 | FETCH
+INH | PULA PULB | 3 | 2 | - | FFFF | 1 | RSTL
+INH | PULA PULB | 3 | 3 | - | SP+1 | 1 | OPD
+INH | PSHA PSHB | 4 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | PSHA PSHB | 4 | 2 | - | FFFF | 1 | RSTL
+INH | PSHA PSHB | 4 | 3 | - | SP | 0 | ACC
+INH | PSHA PSHB | 4 | 4 | - | OP+1 | 1 | FETCH
+INH | PULX | 4 | 1 | - | OP+1 | 1 | FETCH
+INH | PULX | 4 | 2 | - | FFFF | 1 | RSTL
+INH | PULX | 4 | 3 | - | SP+1 | 1 | XH
+INH | PULX | 4 | 4 | - | SP+2 | 1 | XL
+INH | PSHX | 5 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | PSHX | 5 | 2 | - | FFFF | 1 | RSTL
+INH | PSHX | 5 | 3 | - | SP | 0 | XL
+INH | PSHX | 5 | 4 | - | SP-1 | 0 | XH
+INH | PSHX | 5 | 5 | - | OP+1 | 1 | FETCH
+INH | RTS | 5 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | RTS | 5 | 2 | - | FFFF | 1 | RSTL
+INH | RTS | 5 | 3 | - | SP+1 | 1 | NEXTH
+INH | RTS | 5 | 4 | - | SP+2 | 1 | NEXTL
+INH | RTS | 5 | 5 | - | RETADDR | 1 | FETCH
+INH | MUL | 7 | 1 | - | OP+1 | 1 | FETCH
+INH | MUL | 7 | 2 | - | FFFF | 1 | RSTL
+INH | MUL | 7 | 3 | - | FFFF | 1 | RSTL
+INH | MUL | 7 | 4 | - | FFFF | 1 | RSTL
+INH | MUL | 7 | 5 | - | FFFF | 1 | RSTL
+INH | MUL | 7 | 6 | - | FFFF | 1 | RSTL
+INH | MUL | 7 | 7 | - | FFFF | 1 | RSTL
+INH | WAI | 9 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | WAI | 9 | 2 | - | FFFF | 1 | RSTL
+INH | WAI | 9 | 3 | - | SP | 0 | RETL
+INH | WAI | 9 | 4 | - | SP-1 | 0 | RETH
+INH | WAI | 9 | 5 | - | SP-2 | 0 | XL
+INH | WAI | 9 | 6 | - | SP-3 | 0 | XH
+INH | WAI | 9 | 7 | - | SP-4 | 0 | A
+INH | WAI | 9 | 8 | - | SP-5 | 0 | B
+INH | WAI | 9 | 9 | - | SP-6 | 0 | CC
+INH | RTI | 10 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | RTI | 10 | 2 | - | FFFF | 1 | RSTL
+INH | RTI | 10 | 3 | - | SP+1 | 1 | CC
+INH | RTI | 10 | 4 | - | SP+2 | 1 | B
+INH | RTI | 10 | 5 | - | SP+3 | 1 | A
+INH | RTI | 10 | 6 | - | SP+4 | 1 | XH
+INH | RTI | 10 | 7 | - | SP+5 | 1 | XL
+INH | RTI | 10 | 8 | - | SP+6 | 1 | NEXTH
+INH | RTI | 10 | 9 | - | SP+7 | 1 | NEXTL
+INH | RTI | 10 | 10 | - | RETADDR | 1 | FETCH
+INH | SWI | 12 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | SWI | 12 | 2 | - | FFFF | 1 | RSTL
+INH | SWI | 12 | 3 | - | SP | 0 | RETL
+INH | SWI | 12 | 4 | - | SP-1 | 0 | RETH
+INH | SWI | 12 | 5 | - | SP-2 | 0 | XL
+INH | SWI | 12 | 6 | - | SP-3 | 0 | XH
+INH | SWI | 12 | 7 | - | SP-4 | 0 | A
+INH | SWI | 12 | 8 | - | SP-5 | 0 | B
+INH | SWI | 12 | 9 | - | SP-6 | 0 | CC
+INH | SWI | 12 | 10 | - | FFFA | 1 | SUBH
+INH | SWI | 12 | 11 | - | FFFB | 1 | SUBL
+INH | SWI | 12 | 12 | - | SUBADDR | 1 | FETCH
+# SLP (p.180): cycles 1-2, then cycle 3 (FFFF) and the sleep (Fig. 2-12-1 shows PCn+1, FFFF, FFFF before the clock
+# stops), then cycle 4 = the fetch.  The core sleeps between steps 3 and 4.
+INH | SLP | 4 | 1 | - | OP+1 | 1 | NEXTOPC
+INH | SLP | 4 | 2 | - | FFFF | 1 | RSTL
+INH | SLP | 4 | 3 | - | FFFF | 1 | RSTL
+INH | SLP | 4 | 4 | - | OP+1 | 1 | FETCH
+
+# ---------------------------------------------------------------- relative
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 1 | - | OP+1 | 1 | BROFF
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 2 | - | FFFF | 1 | RSTL
+REL | BCC BCS BEQ BGE BGT BHI BHS BLE BLO BLS BLT BMI BNE BPL BRA BRN BVC BVS | 3 | 3 | - | BRADDR | 1 | FETCH
+REL | BSR | 5 | 1 | - | OP+1 | 1 | BROFF
+REL | BSR | 5 | 2 | - | FFFF | 1 | RSTL
+REL | BSR | 5 | 3 | - | SP | 0 | RETL
+REL | BSR | 5 | 4 | - | SP-1 | 0 | RETH
+REL | BSR | 5 | 5 | - | BRADDR | 1 | FETCH
+#   (branch cycle 3: "Branch Address, Test = 1" / "Op Code Address, Test = 0" = the next op code: BRADDR = target or
+#    the next instruction)
+
+# ---------------------------------------------------------------- undocumented (MAME m6801.cpp: $12 / $13 X += (SP+1),
+# 4 cycles; the handbook lists both as undefined = op-code trap).  Per-cycle bus pattern ours, #unverified.
+UND | UNDOC | 4 | 1 | - | OP+1 | 1 | FETCH
+UND | UNDOC | 4 | 2 | - | FFFF | 1 | RSTL
+UND | UNDOC | 4 | 3 | - | SPPEEK | 1 | OPD
+UND | UNDOC | 4 | 4 | - | FFFF | 1 | RSTL
+
+# ---------------------------------------------------------------- hardware sequences
+# Interrupt sequence (Fig. 2-7-1, p.159): "Op Code Address" (the prefetch, = the last cycle of the interrupted
+# instruction), then Op Code Address + 1 (irrelevant), FFFF, SP .. SP-6 (PC, X, A, B, CC), vector MSB, vector LSB, new
+# PC (first instruction of the routine).  The stacked PC = the address of the prefetched (not executed) op code.
+# TRAP (2.13): an undefined op code, or an op-code fetch from a non-memory address (Table 2-13-1), "saves registers as
+# well as a normal interrupt" and vectors through FFEE / FFEF; RTI returns to the trapping op code (7.4).
+# Priority (Table 2-7-1): RES, TRAP, NMI, SWI, IRQ1 (IS3), ICF, OCF, TOF, SCI.
+IRQ | IRQ NMI TRAP | 12 | 1 | - | OP+1 | 1 | IGNORED
+IRQ | IRQ NMI TRAP | 12 | 2 | - | FFFF | 1 | RSTL
+IRQ | IRQ NMI TRAP | 12 | 3 | - | SP | 0 | RETL
+IRQ | IRQ NMI TRAP | 12 | 4 | - | SP-1 | 0 | RETH
+IRQ | IRQ NMI TRAP | 12 | 5 | - | SP-2 | 0 | XL
+IRQ | IRQ NMI TRAP | 12 | 6 | - | SP-3 | 0 | XH
+IRQ | IRQ NMI TRAP | 12 | 7 | - | SP-4 | 0 | A
+IRQ | IRQ NMI TRAP | 12 | 8 | - | SP-5 | 0 | B
+IRQ | IRQ NMI TRAP | 12 | 9 | - | SP-6 | 0 | CC
+IRQ | IRQ NMI TRAP | 12 | 10 | - | VEC | 1 | SUBH
+IRQ | IRQ NMI TRAP | 12 | 11 | - | VEC+1 | 1 | SUBL
+IRQ | IRQ NMI TRAP | 12 | 12 | - | SUBADDR | 1 | FETCH
+# RESET (2.8, Fig. 2-8-1): mode latched from P20-P22, PC from FFFE / FFFF, I set; the figure's cycle detail is not
+# legible: the 6801 sequence (vector MSB, LSB, first op code) is used, #unverified.
+RST | RESET | 3 | 1 | - | FFFE | 1 | SUBH
+RST | RESET | 3 | 2 | - | FFFF | 1 | SUBL
+RST | RESET | 3 | 3 | - | SUBADDR | 1 | FETCH
+# WAI: the wait cycles drive FFFF, R/W high (Q&A / instruction table note "WAI puts R/W high; Address Bus goes to
+# FFFF").  The exit sequence is not documented: 4 cycles (MAME's count), shaped as the tail of the interrupt sequence,
+# #unverified.
+WAIX | WAIEXIT | 4 | 1 | - | FFFF | 1 | RSTL
+WAIX | WAIEXIT | 4 | 2 | - | VEC | 1 | SUBH
+WAIX | WAIEXIT | 4 | 3 | - | VEC+1 | 1 | SUBL
+WAIX | WAIEXIT | 4 | 4 | - | SUBADDR | 1 | FETCH
+# Sleep (2.12, Fig. 2-12-1 / 2-7-2): released by any interrupt request before the I-bit gate (NMI, IRQ1, IS3, the
+# enabled timer / SCI flags) and by RES / STBY.  Masked request: SLP finishes (cycle 4 = fetch) and the next instruction
+# runs.  Unmasked: cycle 4, then the interrupt sequence above (Fig. 2-12-1: PCn+1, PCn+2, FFFF, SP, SP-1 ...).

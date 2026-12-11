@@ -1,0 +1,1267 @@
+       NAM REVASM
+       OPT LLE=80
+       OPT ABS   
+       OPT SYMBOL
+*********************************************************************
+*      REVERSE AS                COMM DIV.
+*                    1301 E. ALGONQUIN ROAD
+*                    SCHAUMBURG, ILLINOIS 60196
+*                    ROOM 1410, (312) 576-2239
+*
+*      COMMAND SYNTAX:
+*
+*      =REVASM <FILENAME> <;OPTIONS>
+*
+*       WHERE <FILENAME> =  MDOS MEMORY IMAGE FILE 
+*           TO BE DISASSEMBLED  (DEFAULT= .LO:0)
+*           IF NULL, DISASSSEMBLY IS DONE OFF MEMORY
+*           (NO FILE LOADED)
+*      
+*       OPTIONS:  <NULL>    OUTPUTS TO #CN
+*                 M        INTERPRETS SWI AS MDOS SCALL.
+*                 Z        ENABLES 6801/6803 OP CODES
+*                 L        OUTPUTS TO #LP
+*                 L=#CN    OUTPUTS TO SYSTEM CONSOLE
+*                 L=#LP    OUTPUTS TO LINE PRINTER
+*                 L=#CP    OUTPUTS TO CONSOLE PUNCH
+*                 L=<FILENAME> OUTPUT FILE (DEFAULT = .SA:0)
+*
+*        NOTE:  IF MULTIPLE OPTIONS ARE USED, THE "L" OPTION
+*               MUST BE USED LAST.
+*
+*      LOADS AT $2000, OFFSET LOADS INPUT PROGRAM AT
+*      LDADDR.
+*
+*      REVISION LIST
+*      -------------
+*
+*       2- 4-80  FIRST DRAFT
+*       2-10-80  CLEAN UP CODE
+*       2-13-80  ADDED GREETING AND FILEHEADER
+*       2-14-80  PARTIAL SECTOR BOUND
+*       2-15-80  SYMBOL TABLE AFTER .LO FILE
+*       VERSION A3.00 ========================
+*       2-22-80  ADDED  END ZXXXX STATEMENT
+*       2-23-80  SPEED UP TABLE SEARCH
+*       VERSION A3.01 =========================
+*
+*****************************************************************
+       PAGE
+**************************************************************
+*      EQUATES
+*
+*      MEMORY:
+BASE   EQU $2000  BASE FOR REVASM
+STACK  EQU 100   STACK SIZE
+BEGEND EQU $F003   EXBUG ROUTINE TO GET RANGE
+BEGA   EQU $FF0A
+ENDA   EQU $FF0C  
+***************************************************************
+*      RAM VARIABLES
+**************************************************************
+       ORG BASE+3
+PASS   FCB 0  PASS FLAG  =0  DURING FIRST PASS
+*                           =1  DURING SECOND PASS
+OFFSET FDB 0000   THIS NUMBER ADDED TO ALL PROGRAM  
+*                  ABSOLUTE ADDRESSES TO GET LOADED ADDRESSES
+SWIFLG FCB 0   0= STANDARD SWI   (DEFAULT)
+*                           1=MDOS SCALL HANDLING
+ZFLAG  FCB 0    0= 6800 INSTRUCTION SET
+*                           1= 6801/6803 INSTRUCTION SET
+FILFLG FCB 0  SET TO 1 WHEN INPUT FILE OPENED
+CNFLG  FCB 0  SET TO 1 IF OUTPUT IS TO #CN
+XSAVE  FDB 0000  TEMP X REG
+TEMPX  FDB 0000  TEMP X REG #2
+STRAD  FDB 0000 STARTING ADDR FOR DISASSSEMBLY
+PTRAD  FDB 0000 POINTER ADDRESS FOR DISASSEMBLY
+ENDAD  FDB 0000  ENDING ADDRESS FOR DISASSEMBLY
+EXECAD FDB 0000  EXEC. ADDRESS (FROM RIB)
+TABSTR FDB LDADDR  STARTING ADDRESS OF LABEL TABLE
+TABEND FDB LDADDR     END ADDRESS OF LABEL TABLE 
+       SPC 1  
+*      REGISTERS FOR MDOS FILE LINKAGES
+FNPKT  RMB 2  FILENAME PACKET.  
+       RMB 2  OUTPUT BUFFER ADDRESS
+       SPC 1
+IOCB   FCB 0     .IOCSTA   
+       FCB DT$OPI+DT$SIO+DT$CLS  INPUT MODE, SECTOR IO
+       FDB 0,0,0 IOCDBP,IOCDBS,IOCDBE   (NOT USED)
+       FCC 2,DK  IOCGDW  DISK 
+FNPTR  FCB '0 IOCLUN  DEFAULT= :0
+       FCC 8,        IOCNAM
+       FCC 2,LO  IOCSUF  DEFAULT=.LO
+       FDB 0,0,0  IOCRIB,IOCFDF,RESERVED  (NOT USED)
+       FDB 0,0    IOCDEN,IOCSBP  (NOT USED)
+       FDB LDADDR  IOCSBS
+       FDB LDADDR+SC$SIZ-1  IOCSBE  INITIALLY 1 SECTOR
+       FDB LDADDR  IOCSBI
+BPTR   RMB 2
+DB      RMB  60  HOLDS OUTPUT RECORD
+SB     RMB SC$SIZ   SECTOR BUFFER FOR OUTPUT FILE
+NBLS   RMB 1  # OF BYTES IN LAST SECTOR
+RAMEND EQU *
+       PAGE
+****************************************************************
+*       REVASM  MAIN PROGRAM
+***************************************************************
+       ORG BASE
+BEGIN  JMP BEG1   JUMP AROUND RAM VARIABLES
+       ORG RAMEND
+BEG1   SEI
+       LDAA #$3F  IT THERE AT LEAST 16K MEMORY?
+       CMPA ENDSY$
+       BLS SETUP
+       LDAB #$36  NOT ENOUGH MEMORY
+       SCALL .MDERR
+       SCALL .MDENT  RETURN TO MDOS
+       SPC 1
+SETUP  LDS #ENDPRG+STACK  INIT STACK POINTER
+       JSR SETIN SET UP INPUT STREAM
+       JSR SETOUT  SET UP OUTPUT STREAM
+       SPC 1
+HEADER LDX #MSGHDR  PRINT GREETING HEADER
+       SCALL .DSPLZ
+NEXT   TST FILFLG  OUTPUT FILE HEADER
+       BEQ NEXT1  IF INPUT FILE IS FOUND
+       LDX #FILHDR
+       BRA NEXT2
+NEXT1  LDX #MEMHDR OUTPUT "MEMORY MODE" IF NO FILE
+NEXT2  SCALL .DSPLZ
+       SPC 1
+       JSR RANGE  GET ADDRESS RANGES
+       BCS DONE  EXIT BRANCH
+       LDX TABSTR  INIT. SYMBOL TABLE POINTERS
+       STX TABEND
+       CLR PASS
+       JSR DECODE   FIRST PASS.  BUILD SYMBOL TABLE
+       LDAA #$0D  FLUSH >>>>>>> LINE
+       JSR OUTCH
+       JSR OUTEQU  OUTPUT LOWER LABELS
+       INC PASS PREPARE FOR SECOND PASS
+       LDX STRAD  RESET POINTER
+       STX PTRAD
+       JSR DECODE  GO DO SECOND PASS. OUTPUT RESULTS
+       TST CNFLG
+       BNE NEXT3
+       LDAA #$D
+       JSR OUTCH  FLUSH <<<<<<<< LINE
+NEXT3  JSR OUTEQU  OUTPUT SYMBOL EQUATES
+MORE1  JSR MORE  PROMPT FOR MORE OR QUIT
+       BCC NEXT
+       SPC 1
+DONE   LDX #MSGEND  OUTPUT "END" STATEMENT
+       JSR PSTR1
+       TST FILFLG  OUTPUT EXEC. ADDRESS LABEL
+       BEQ DONE1  IF FILE MODE
+       LDAA #'Z
+       JSR OUTCHR
+       LDX #EXHDR
+       JSR PSTR1
+DONE1  JSR ACLOSE  CLOSE FILES
+       SCALL .MDENT  RETURN TO MDOS
+       PAGE
+****************************************
+*      MESSAGE STRINGS USED BY MAIN PROGRAM
+***************************************
+MSGEND FCC ' END '
+       FCB $4
+MSGHDR FCC 'MC680'
+ZTYPE  FCC '0 REVERSE ASSEMBLER VERSION A3.01'
+        FCB $D
+        FCC 'WRITTEN BY DOLIKIAN 1980'
+        FCB $D,4
+FILHDR FCB $D
+       FCC 'INPUT FILE: '
+FILNAM FCC 8,         
+       FCC '.'
+FILSUF FCC 'LO:'
+FILLUN FCC '0    START= '
+STRHDR FCC '0000  END='
+ENDHDR FCC '0000  EXEC='
+EXHDR  FCC '0000'
+       FCB $D,$4
+MEMHDR FCB $D
+       FCC 'MEMORY MODE'
+       FCB $D,4
+       PAGE
+**********************************************************
+*      SUBROUTINE SETIN
+*           SEARCHES COMMAND LINE FOR MEMORY IMAGE FILE
+*           IF FOUND, IT OFFSET LOADS IT INTO MEMORY
+*           AND SETS UP STRHDR,ENDHDR,EXHDR, AND OFFSET
+*      
+*           IF NO FILE FOUND, IT SETS OFFSET TO ZERO AND
+*           BYPASSES THE LOAD SO THAT DISASSEMBLY CAN BE
+*           DONE OFF MEMORY DIRECTLY.
+********************************************************
+SETIN  LDX #0000
+       STX OFFSET   SET OFFSET TO ZERO IN CASE
+*                     NO FILE IS FOUND
+       LDX CBUFP$ LOOK FOR FILENAME OFF 
+       STX FNPKT COMMAND BUFFER
+       LDX #FNPTR
+       STX FNPKT+2
+       LDX #FNPKT
+       SCALL .PFNAM   PROCESS FILE NAME
+       TSTB
+       BEQ FFILE   0=FILENAME FOUND
+       BMI NFILE    BIT 7 =  NULL FILE FOUND
+       LDAB #7    ERROR:  INVALID FILENAME
+EREXIT SCALL .MDERR
+       SCALL .MDENT   EXIT TO MDOS
+ERR1   CLRB  ISSUE UNIFIED I/0 ERROR
+       BRA EREXIT
+       SPC 1
+NFILE  RTS  BYPASS LOAD OPERATION
+       SPC 1
+FFILE  INC FILFLG  TRANSFER FILE NAME TO HEADER MSG
+       LDX IOCNAM+IOCB
+       STX FILNAM
+       LDX IOCNAM+IOCB+2
+       STX FILNAM+2
+       LDX IOCNAM+IOCB+4
+       STX FILNAM+4
+       LDX IOCNAM+IOCB+6
+       STX FILNAM+6
+       LDX IOCSUF+IOCB
+       STX FILSUF
+       LDAA IOCLUN+IOCB
+       STAA FILLUN
+       SPC 1
+       LDX #IOCB
+       SCALL .RESRV  RESERVE #DK
+       BCS ERR1
+       SCALL .OPEN  OPEN FILE
+       BCS ERR1
+       SPC 3
+*      TEST FOR MEMORY IMAGE FILE
+       LDAA $17,X  GET IOCFDF
+       ANDA #%00000111  IS FILE LOADABLE?
+       CMPA #%00000010
+       BEQ GETRIB
+       LDAB #$0E  ERROR RETURN: INVALID FILE TYPE
+       BRA EREXIT
+       SPC 2
+GETRIB LDX #LDADDR  SETUP EXEC ADDRESS
+       LDAA $7A,X
+       LDAB $7B,X
+       STAA EXECAD
+       STAB EXECAD+1
+       LDX #EXHDR
+       JSR OUT2HM
+       TBA
+       JSR OUT2HM
+       SPC 1
+       LDX #LDADDR
+       LDAB $78,X  COMPUTE OFFSET ADDRESS
+       LDAA $79,X
+       STAA BEGA+1  SETUP LOAD ADDRESS
+       STAB BEGA
+       SCALL .SUBAX  OFFSET=#LDADDR-STRAD
+       STX OFFSET
+       SPC 1
+       LDX #LDADDR  SETUP STRHDR ADDRESS
+       JSR SUBOFF
+       STX TEMPX
+       LDX #STRHDR
+       LDAA TEMPX
+       JSR OUT2HM
+       LDAA TEMPX+1
+       JSR OUT2HM
+       SPC 1
+       LDX #LDADDR  GET NBLS BYTE
+       LDAA $75,X
+       STAA NBLS
+       CLRA
+       LDAB $76,X  CONFIGURE LOAD BUFFER
+       BEQ GET1
+GET0   LDAB #$36  INSUFFICIENT MEMORY ERROR
+       JMP EREXIT
+       SPC 1
+GET1   LDAB $77,X  MULTIPLY BY 128
+       RORB
+       RORA
+       SCALL .ADBAX  
+       STX TABSTR  INITIALIZE TABSTR
+       DEX
+       STX IOCB+IOCSBE
+       LDAB ENDSY$   FILE TOO BIG?
+       LDAA ENDSY$+1
+       SCALL .CPBAX
+       BLS GET0
+       LDAB #128  MASK OFF PARTIAL SECTOR
+       SCALL .SUBX
+       LDAB NBLS
+       SCALL .ADBX
+       JSR SUBOFF
+       STX ENDA
+       SCALL .TXBA
+       LDX #ENDHDR  SET UP ENDHDR FIELD
+       PSHA
+       TBA
+       JSR OUT2HM
+       PULA
+       JSR OUT2HM
+       LDX #IOCB
+       SCALL .GETLS  GO LOAD ENTIRE FILE
+       BCS ERR1A
+       SPC 2
+CLOSE  LDX #IOCB    CLOSE FILES
+       SCALL .CLOSE
+       BCS ERR1A
+       SCALL .RELES
+       BCS ERR1A
+       RTS    RETURN
+       SPC 1
+ERR1A  JMP ERR1  ERROR RETURN
+       PAGE
+***************************************************************
+*      SUBROUTINE SETOUT     SETS UP OUTPUT STREAM.  
+*           LOOKS FOR OPTIONS AND OPENS OUTPUT FILE.
+***************************************************************
+SETOUT LDAA #'0
+       STAA IOCB+IOCLUN  SETUP UNIT DEFAULT =0
+       LDX FNPKT  GET NEXT CHAR. OFF COMMAND LINE
+       LDAA 0,X
+       CMPA #CR  END OF LINE?
+       BNE SET1
+       SPC 1
+SET0   LDX #'C!<8+'N  NO OPTIONS, ASSUME #CN OUTPUT
+       INC CNFLG
+       BRA DEVFND
+       SPC 1
+SET1   CMPA #OPTDLM  OPTIONS?  LOOK FOR ";"
+       BNE SET0
+SET1A  INX  LOOK FOR ;L OR ;M OR ;Z
+       LDAA 0,X
+       CMPA #'M  M?
+       BNE SET1B
+       INC SWIFLG  ADJUST FOR MDOS SCALLS
+       BRA SET1A
+       SPC 1
+SET1B  CMPA #'Z  6801 OPTION?
+       BNE SET2
+       INC ZFLAG  ALLOW 6801 OPCODES
+       INC ZTYPE
+       BRA SET1A
+       SPC 1
+SET2   CMPA #'L
+       BNE SET2A
+       INX
+       LDAA 0,X    GOT ;L  IS THERE MORE?
+       CMPA #CR
+       BNE SET3
+       SPC 1
+       LDX #'L!<8+'P  DEFAULT TO #LP
+       BRA DEVFND
+       SPC 1
+SET2A  TST SWIFLG
+       BNE SET0  DONT ISSUE ERROR IF M WAS FOUND
+       TST ZFLAG
+       BNE SET0 DONT ISSUE ERROR IF Z WAS FOUND
+       BRA SYNTAX
+       SPC 1
+SET3   CMPA #'=  WORKING ON ;L
+       BNE SYNTAX
+       STX FNPKT  HAVE ;L=  GO GET FILENAME
+       LDX #FNPTR
+       STX FNPKT+2
+       LDX #'S!<8+'A  DEFAULT SUFFIX= .SA
+       STX IOCB+IOCSUF
+       LDX #FNPKT
+       SCALL .PFNAM   PROCESS FILE NAME
+       BEQ DKFILE  VALID FILE NAME FOUND
+       BITB #4  DEVICE FLAG MASK
+       BNE DEVNF  PROCESS DEVICE NAME
+       SPC 1
+FNE    LDAB #7  FILENAME ERROR
+       BRA ERR
+       SPC 1
+SYNTAX LDAB #11 COMMAND SYNTAX ERROR
+ERR    SCALL .MDERR
+       SCALL .MDENT  RETURNS TO MDOS
+       SPC 3
+*      HAVE DEVICE NAME.  CHECK VALIDITY.
+DEVNF  LDX FNPTR+1
+       CPX #'L!<8+'P
+       BEQ DEVFND
+       CPX #'C!<8+'N
+       BEQ DEVFND
+       CPX #'C!<8+'P
+       BEQ DEVFND
+       LDAB #10  BAD DEVICE
+       BRA ERR
+       SPC 1
+DEVFND STX IOCB+IOCGDW GOOD DEVICE TYPE
+       BRA INITFL
+       SPC 1
+DKFILE LDX #'D!<8+'K
+       STX IOCB+IOCGDW
+       SPC 1
+INITFL LDAA #DT$OUT+DT$OPO+DT$CLS
+       STAA IOCB+IOCDTT
+       LDAA #FD$FMA  ASCII FORMAT
+       STAA IOCB+IOCFDF
+       CLR IOCFDF+1
+       LDX #0
+       STX IOCB+IOCSBP
+       LDX #SB
+       STX IOCB+IOCSBS
+       LDX #SB+SC$SIZ-1
+       STX IOCB+IOCSBE
+       LDX #DB
+       STX IOCB+IOCDBS
+       STX BPTR
+       SPC 2
+ARES   LDX #IOCB RESERVE OUTPUT FILE
+       SCALL .RESRV
+       BEQ AOPEN
+       CLRB
+       SCALL .MDERR
+       SCALL .MDENT
+       SPC 1
+AOPEN  SCALL .OPEN  OPEN OUTPUT FILE
+       BEQ AO1
+       CLRB
+       SCALL .MDERR
+       SCALL .RELES
+       SCALL .MDENT
+AO1    RTS
+       SPC 1
+ACLOSE LDX #IOCB  CLOSE OUTPUT FILE
+       SCALL .CLOSE
+       BEQ AC1
+       CLRB
+       SCALL .MDERR
+       SPC 1
+AC1    SCALL .RELES  RELEASE OUTPUT FILE
+       BEQ AC2
+       SPC 1
+       CLRB
+       SCALL .MDERR
+AC2    RTS
+       PAGE
+*********************************************************
+*      SUBROUTINE RANGE
+*          SETS UP ADDRESS RANGE FOR DISASSSEMBLY
+********************************************************
+RANGE  SCALL .CKBRK  CHECK BREAK KEY
+       BCS RERR
+       LDX #MSGRNG
+       SCALL .DSPLZ
+       JSR BEGEND  GET ADDRESS RANGE
+       SCALL .CKBRK  CHECK BREAK AGAIN
+       BCS RERR
+       LDX BEGA
+       JSR ADDOFF  ADJUST FOR OFFSET
+       STX STRAD  INIT. POINTERS
+       STX PTRAD
+       LDX ENDA
+       JSR ADDOFF  ADJUST FOR OFFSET
+       STX ENDAD
+       CLC  NORMAL RETURN
+       RTS
+       SPC 1
+RERR   SEC  ERROR RETURN
+       RTS
+       SPC 1
+MSGRNG FCB $D
+       FCC 'DECODE RANGE?'
+       FCB 4
+       PAGE
+***********************************************************
+*      SUBROUTINE DECODE
+*       BUILDS SYMBOL TABLE IF PASS=0
+*       OUTPUTS CODE IF PASS=1
+*
+**********************************************************
+       SPC 1
+DECODE TST PASS
+       BEQ DONECK
+       TST FILFLG
+       BEQ DECO   ADD EXEC ADDRESS TO SYMBOL
+       LDX EXECAD  TABLE IF WORKING ON FILE
+       JSR ADSYM
+DECO   LDX #MSGORG
+       JSR PSTR1  OUTPUT "ORG $XXXX"
+       LDX PTRAD
+       JSR SUBOFF
+       STX TEMPX
+       LDX #TEMPX
+       JSR OUT4HS
+       TST ZFLAG  OUTPUT "OPT Z01"  IF 6801 CODE 
+       BEQ DCODE  IS ENABLED
+       LDX #MSGZ
+       JSR PSTR1
+       SPC 1
+DCODE  TST PASS
+       BEQ DONECK
+       LDX #CRLF OUTPUT CR IF 2ND PASS
+       JSR PSTR1
+       SPC 1
+DONECK LDX #PTRAD
+       LDAA 2,X  IS BEG ADDRESSS <= END ADDRESS?
+       LDAB 3,X
+       SUBB 1,X
+       SBCA 0,X
+       BCC START1
+       RTS    DONE
+       SPC 1
+START1 SCALL .CKBRK  BREAK KEY OR CONTROL W?
+       BCC START2
+       PULA
+       PULA
+       JMP MORE1  OPERATOR ABORT
+       SPC 1
+START2 TST PASS
+       BEQ NOOPC
+       LDX PTRAD  OUTPUT LABEL IF 2ND PASS
+       JSR SUBOFF
+       JSR SEARCH
+       TSTA
+       BNE NOSYM
+       LDAA #'Z
+       JSR OUTCHR
+       STX TEMPX
+       LDX #TEMPX
+       JSR OUT4HS
+       BRA NOSYMA
+       SPC 1
+NOSYM  JSR PSPACE
+NOSYMA LDX PTRAD  PRINT MNUEMONIC IF SECOND PASS
+       LDAA 0,X  GET OPCODE
+       TST ZFLAG  IS IT 6801 DECODE?
+       BNE NOSYM1
+       LDX #TABC  NO.  IS THIS A 6801 OPCODE?
+       SCALL .ADAX
+       TST 0,X
+       BPL NOSYM1
+       CLRA  YES MAP TO FCB OPCODE (0)
+       SPC 1
+NOSYM1 LDX #TABT  INDEX INTO TEXT TABLE
+       CLRB
+       ASLA  MULTIPLY BY FOUR
+       ROLB
+       ASLA
+       ROLB
+       SCALL .ADBAX  ADD TO TABT ADDRESS
+       SPC 1
+       LDAB #4  OUTPUT 4 CHARS FROM TABLE
+OPCL   LDAA 0,X
+       CMPA #$20  DONT PRINT BLANKS
+       BEQ OPC1
+       JSR OUTCHR
+OPC1   INX
+       DECB
+       BNE OPCL
+       SPC 1
+       LDAA #$20 PRINT TRAILING BLANK
+       JSR OUTCHR
+       SPC 1
+NOOPC  LDX PTRAD  GET CONTROL WORD FROM TABLE
+       LDAB 0,X  GET OPCODE
+       LDX #TABC  INDEX INTO TABC
+       SCALL .ADBX
+       LDAA 0,X  GET CONTROL WORD
+       BPL NOOPC1
+       TST ZFLAG
+       BNE NOOPC1
+       CLRA
+NOOPC1 ANDA #%00000111 MASK OFF UPPER BITS
+       LDX #JMPTAB  COMPUTE JUMP ADDRESS
+       ASLA  MULTIPLY BY 2
+       SCALL .ADAX  INDEX INTO JMPTAB
+       LDX 0,X
+       JMP 0,X  GO SERVICE OPCODE
+       SPC 3
+MSGORG FCB 0,0
+       FCC ' ORG $'
+       FCB 4
+MSGZ   FCB $D
+       FCC ' OPT Z01 '
+       FCB 4
+       SPC 1
+       PAGE
+********************************
+*      JUMP TABLE FOR ADDRESSING MODES
+*******************************
+JMPTAB FDB CODE0  UNDEFINED  (PRINT FCB)
+       FDB CODE1 IMMEDIATE, 2 BYTE
+       FDB CODE2 IMMEDIATE, 3 BYTE
+       FDB CODE3 DIRECT, 2 BYTE
+       FDB CODE4 INDEXED, 2 BYTE
+       FDB CODE5 EXTENDED, 3 BYTE
+       FDB CODE6 INHERENT, 1 BYTE
+       FDB CODE7 RELATIVE, 2 BYTE
+       SPC 1
+***************************
+*      CODE 0:  UNDEFINED OPCODE
+****************************
+CODE0  TST PASS
+       BEQ CODE0A
+       LDX PTRAD
+       LDAA #'$
+       JSR OUTCHR   PRINT OPCODE
+       JSR OUT2H
+CODE0A JSR INCAD  ADVANCE POINTER (PTRAD)
+       JMP DCODE  CONTINUE ON
+       SPC 2
+*****************************************
+*      CODE 1:  IMMEDIATE, 2 BYTE 
+*****************************************
+CODE1  JSR INCAD
+       TST PASS
+       BEQ CODE1A
+       LDX PTRAD
+       LDAA #'#
+       JSR OUTCHR
+       LDAA #'$
+       JSR OUTCHR
+       JSR OUT2H
+CODE1A JSR INCAD
+       JMP DCODE
+       SPC 1
+***************************************
+*      CODE 2:  IMMEDIATE, 3 BYTE
+***************************************
+CODE2  JSR INCAD
+       TST PASS
+       BEQ CODE2A
+       LDX PTRAD
+       LDAA #'#
+       JSR OUTCHR
+       LDAA #'$
+       JSR OUTCHR
+       JSR OUT4HS
+CODE2A JSR INCAD2
+       JMP DCODE
+       PAGE
+*****************************************************
+*      CODE 3:  DIRECT, 2 BYTE
+****************************************************
+CODE3  JSR INCAD
+       LDX PTRAD
+       CLR TEMPX CONSTRUCT ADDRESS
+       LDAA 0,X
+       STAA TEMPX+1
+       LDX #TEMPX
+       TST PASS
+       BEQ CODE3A
+       LDAA #'Z
+       JSR OUTCHR
+       JSR OUT4HS
+       BRA CODE3B
+CODE3A LDX 0,X
+       JSR ADSYM  ADD SYMBOL TO TABLE
+CODE3B JSR INCAD
+       JMP DCODE
+       SPC 1
+*********************************************
+*      CODE 4: INDEXED, 2 BYTE
+*********************************************
+CODE4  JSR INCAD
+       LDX PTRAD
+       TST PASS
+       BEQ CODE4A
+       LDAA #'$
+       JSR OUTCHR
+       JSR OUT2H
+       LDAA #',
+       JSR OUTCHR
+       LDAA #'X
+       JSR OUTCHR
+CODE4A JSR INCAD
+       JMP DCODE
+       SPC 1
+*********************************************
+*      CODE 5: EXTENDED, 3 BYTE
+*********************************************
+CODE5  JSR INCAD
+       LDX PTRAD
+       LDX 0,X  GET ADDRESS
+       TST PASS
+       BEQ CODE5A
+       LDAA #'Z
+       JSR OUTCHR
+       STX TEMPX
+       LDX #TEMPX
+       JSR OUT4HS
+       BRA CODE5B
+       SPC 1
+CODE5A JSR ADSYM  ADD TO SYMBOL TABLE
+CODE5B JSR INCAD2
+       JMP DCODE
+       PAGE
+*********************************************
+*      CODE 6: INHERENT, 1 BYTE
+*********************************************
+CODE6  LDX PTRAD
+       LDAA 0,X  GET OP CODE
+       JSR INCAD
+       CMPA #$3F  IS IT SWI?
+       BNE CODE6A
+       TST SWIFLG  YES, IS SWI FLAG SET?
+       BEQ CODE6A
+       TST PASS
+       BEQ CODE6B
+       LDX #MSWI HANDLE FOLLOWING BYTE AS SCALL
+       JSR PSTR1  OUTPUT FCB $XX
+       LDX PTRAD
+       JSR OUT2HS
+CODE6B JSR INCAD
+CODE6A JMP DCODE
+       SPC 1
+MSWI   FCB $D
+       FCC ' FCB $'
+       FCB 4
+       SPC 2
+*****************************************
+*      CODE 7: RELATIVE, 2 BYTE
+*****************************************
+CODE7  JSR INCAD
+       LDX PTRAD
+       CLRB
+       LDAA 0,X
+       BPL CODE7A
+       DECB
+CODE7A INX
+       SCALL .ADBAX
+       JSR SUBOFF
+       TST PASS
+       BEQ CODE7B
+       LDAA #'Z
+       JSR OUTCHR
+       STX TEMPX
+       LDX #TEMPX
+       JSR OUT4HS
+       BRA CODE7C
+       SPC 1
+CODE7B JSR ADSYM
+CODE7C JSR INCAD
+       JMP DCODE
+       PAGE
+*****************************************
+*      SUBROUTINE ADSYM
+*          ADDS SYMBOL TO SYMBOL TABLE
+*          IF TABLE BECOMES FULL, EXITS TO MORE1
+*****************************************
+ADSYM  STX TEMPX
+       LDX TABSTR  FIRST CHECK TO SEE
+ADSYM1 CPX TABEND  IF LABEL IS ALREADY
+       BEQ ADSYM3  IN TABLE.
+       LDAA 1,X
+       LDAB 2,X
+       CMPA TEMPX
+       BNE ADS1
+       CMPB TEMPX+1
+       BEQ ADSYM2
+ADS1   INX  NOT THERE,
+       INX  TRY NEXT ENTRY
+       INX
+       BRA ADSYM1
+       SPC 1
+ADSYM2 LDX TEMPX ALREADY THERE
+       RTS  DONT DUPLICATE
+       SPC 1
+ADSYM3 LDAA TABEND
+       CMPA ENDSY$  TABLE OVERFLOW NEAR?
+       BCC FULL
+       LDX TABEND  NO, ADD TO TABLE
+       CLR 0,X
+       LDAA TEMPX
+       STAA 1,X
+       LDAA TEMPX+1
+       STAA 2,X
+       INX
+       INX
+       INX
+       STX TABEND  ADVANCE TABLE END POINTER
+       LDX TEMPX
+       RTS
+       SPC 1
+FULL   LDAB #$36  TABLE IS FULL, ISSUE ERROR
+       SCALL .MDERR
+       LDX #MSGFUL
+       SCALL .DSPLZ
+       PULA
+       PULA
+       PULA
+       PULA
+       JMP MORE1  ABNORMAL EXIT TO MAIN PROGRAM
+       SPC 1
+MSGFUL FCB $D
+       FCC '*** TRY SMALLER ADDRESS RANGE ***'
+       FCB $D,4
+       SPC 1
+****************************************
+*      SUBROUTINES INCAD2 AND INCAD
+*       INCREMENT PTRAD BY 2 AND 1 RESPECTIVELY
+****************************************
+INCAD2 BSR INCAD
+INCAD  INC PTRAD+1
+       BNE INCADX
+       INC PTRAD
+       TST PASS
+       BNE INCADY
+       PSHA
+       LDAA #'>  OUTPUT ">" TO #CN EVERY 256 BYTES 
+INCOUT JSR OUTCH   DURING PASS 0
+       PULA   
+INCADX RTS
+       SPC 1
+INCADY TST CNFLG  OUTPUT "<" TO #CN EVERY 256 BYTES
+       BNE INCADX  ONLY IF OUTPUT IS NOT
+       PSHA  ROUTED TO #CN
+       LDAA #'<
+       BRA INCOUT
+       PAGE
+****************************************************************
+*      SUBROUTINE SEARCH
+*        SEARCHES LABEL TABLE FOR LABEL.
+*         ENTER WITH:  X= ADDRESS TO SEARCH FOR
+*      
+*        EXIT WITH:  A=0 IF FOUND,  =1 IF NOT FOUND
+*                      X= UNCHANGED
+****************************************************************
+SEARCH STX TEMPX
+       LDX TABSTR
+SEAR1  LDAA #1
+       CPX TABEND  END OF TABLE?
+       BEQ RTN
+       TST 0,X
+       BNE SCHNXT
+       LDAB 2,X
+       LDAA 1,X
+       CMPB TEMPX+1
+       BNE SCHNXT
+       CMPA TEMPX
+       BNE SCHNXT  
+       LDAA #$FF  LABEL FOUND,
+       STAA 0,X  BLOT IT OUT OF TABLE
+       BRA RTN1
+       SPC 1
+SCHNXT INX SEARCH NEXT ENTRY
+       INX
+       INX
+       BRA SEAR1
+       SPC 1
+RTN1   CLRA
+RTN    LDX TEMPX
+       RTS
+       SPC 1
+       PAGE
+************************************************************
+*      SUBROUTINE OUTEQU
+*      OUTPUTS SYMBOL TABLE FOR OUT OF RANGE EQUATES
+***********************************************************
+OUTEQU LDX TABSTR TEMPX  INIT POINTER
+       STX TEMPX
+       SPC 1
+SYMBOL LDX TEMPX   GET POINTER
+       CPX TABEND   END OF TABLE?
+       BEQ ORTN   
+       LDAA 0,X  IS IT ALREADY OUTPUT?
+       BNE SYMBL1
+       TST PASS  
+       BNE SYMA
+       LDAB 1,X
+       LDAA 2,X  FIRST PASS OUTPUTS ONLY
+       LDX STRAD LABELS <= PROGRAM RANGE
+       JSR SUBOFF
+       SCALL .CPBAX
+       BCC SYMBL1
+       LDX TEMPX
+       INC 0,X
+       SPC 1
+SYMA   LDAA #'Z
+       JSR OUTCHR OUTPUT LABEL
+       LDX TEMPX
+       INX
+       JSR OUT4HS
+       LDX #EQUATE   OUTPUT "EQU $"
+       JSR PSTR1
+       LDX TEMPX
+       INX
+       JSR OUT4HS  OUTPUT HHHH
+       LDX #CRLF  OUTPUT CR/LF
+       JSR PSTR1
+       SPC 1
+SYMBL1 LDX TEMPX
+       INX
+       INX
+       INX
+       STX TEMPX
+       BRA SYMBOL     GO DO NEXT LABEL
+       SPC 1
+ORTN   RTS
+       SPC 1
+EQUATE FCC 'EQU $'
+       FCB 4
+       PAGE
+***********************************************
+*      SUBROUTINE MORE
+*************************************************
+MORE   LDX #MSG  PROMPT OPERATOR FOR MORE
+       SCALL .DSPLZ
+       LDX #MSGBUF  INPUT RESPONSE
+       LDAB #5
+       SCALL .KEYIN
+       TSTB
+       BEQ MRTN  CONTINUE IF RESPONSE IS "Y" 
+       LDAA MSGBUF  OR JUST <CR>
+       CMPA #'Y
+       BEQ MRTN
+MRTNER SEC
+       RTS
+       SPC 1
+MRTN   CLC
+       RTS
+       SPC 1
+MSG    FCB CR
+       FCC 'MORE? (Y OR N) :'
+       FCB 4
+MSGBUF RMB 6
+       SPC 3
+****************************************************************
+*      SUBROUTINES ADDOFF AND SUBOFF
+*        ADJUST VALUE OF X REG WITH OFFSET
+***************************************************************
+ADDOFF PSHA
+       PSHB
+       LDAB OFFSET
+       LDAA OFFSET+1
+       SCALL .ADBAX
+       PULB
+       PULA
+       RTS
+       SPC 1
+SUBOFF PSHA
+       PSHB
+       LDAB OFFSET
+       LDAA OFFSET+1
+       SCALL .SUBAX
+       PULB
+       PULA
+       RTS
+       PAGE
+**************************************************
+*      CHARACTER OUTPUT ROUTINES
+**************************************************
+*      SUBROUTINE OUT2H
+*        OUTPUTS 2 HEX CHARACTERS FOR BYTE POINTED
+*        TO BY INDEX REGISTER
+*
+*        EXIT:  A,B CLOBBERED
+*               X  IS INCREMENTED
+***************************************************
+OUT2H  LDAA 0,X
+       INX
+       PSHA
+       LSRA
+       LSRA
+       LSRA
+       LSRA
+       BSR OUTHR
+       PULA
+OUTHR  ANDA #$0F
+       ADDA #$30 MAKE ASCII
+       CMPA #$3A
+       BCS OUTCHR
+       ADDA #7
+       BRA OUTCHR
+       SPC 2
+************************************************
+*      SUBROUTINE OUT2HM  OUTPUTS TWO ASCII HEX
+*       CHARS TO MEMORY
+*       ENTRY:  A= OUTPUT BYTE
+*               X= OUTPUT ADDRESS
+*       EXIT:   A= CLOBBERED, B UNCHANGED
+*               X= X+2
+***********************************************
+OUT2HM PSHA
+       LSRA
+       LSRA
+       LSRA
+       LSRA
+       BSR OUT1
+       PULA
+OUT1   ANDA #$0F
+       ADDA #$30
+       CMPA #$3A
+       BCS OUT2
+       ADDA #$7
+OUT2   STAA 0,X
+       INX
+       RTS
+       PAGE
+*************************************************
+*      SUBROUTINE PSTRG1
+*        OUTPUTS CHARACTER STRING POINTED TO BY REG X
+*        STRING MUST BE TERMINATED BY EOT ($04)
+*        EXIT:  A,B CLOBBERED
+*               X  POINTS TO EOT BYTE
+*************************************************
+PSTRNG BSR OUTCHR
+       INX
+PSTR1  LDAA X
+       CMPA #EOT
+       BNE PSTRNG
+       RTS
+        SPC 3
+***********************************************
+*       SUBROUTINE OUT4HS
+*         OUTPUTS 4 HEX CHARACTERS, THEN A SPACE
+*         ENTRY:  X POINTS TO MS BYTE
+*         EXIT:  A,B CLOBBERED
+*                X  IS INCREMENTED TWICE
+***********************************************
+OUT4HS BSR OUT2H
+        SPC 1
+*************************************************
+*       SUBROUTINE OUT2HS
+*         OUTPUTS 2 HEX CHARACTERS THEN A SPACE
+*         ENTRY:  X POINTS TO BYTE TO BE PRINTED
+*         EXIT:   A,B  CLOBBERED
+*                 X  IS INCREMENTED
+************************************************
+OUT2HS BSR OUT2H
+        SPC 2
+***********************************************
+*      SUBROUTINE SPACE
+*        OUTPUTS SPACE ($20)
+*         EXIT:   A,B CLOBBERED
+*                 X  UNCHANGED
+***********************************************
+PSPACE LDAA #$20
+        SPC 2
+*********************************************
+*      SUBROUTINE OUTCHR
+*        OUTPUTS CHARACTER IN REG A
+*        EXIT:  A,X  UNCHANGED
+*               B  CLOBBERED
+********************************************
+OUTCHR STX XSAVE
+       LDX BPTR
+       STAA X
+       CMPA #$0D CR?
+       BNE NOTCR
+       STX IOCB+IOCDBE
+       LDX #DB
+       STX BPTR
+       LDX #IOCB
+       SCALL .PUTRC
+       BNE AW1
+       LDX XSAVE
+       SCALL .CKBRK  TEST FOR BREAK KEY
+       RTS
+       SPC 1
+AW1    CLRB
+       SCALL .MDERR
+       JSR ACLOSE
+       SCALL .MDENT
+       SPC 1
+NOTCR  INX
+       STX BPTR
+       LDX XSAVE
+       RTS
+CRLF   FCB $D,4
+       SPC 3
+        PAGE
+***************************************
+*      TABC  CONTROL WORD TABLE
+*         USED BY DECODE ROUTINE TO DETERMINE
+*         ADDRESSING MODE AND 6801 MODE
+*         BIT 7 = 1 IF INSTRUCTION IS 6801
+*         BITS 3-6   NOT USED
+*         BITS 0-2  ADRESS MODE  (SEE JMPTAB)
+**************************************
+TABC   EQU *
+       FCB $00,$06,$00,$00,$86,$86,$06,$06  $00-$07
+       FCB $06,$06,$06,$06,$06,$06,$06,$06  $08-$0F
+       FCB $06,$06,$00,$00,$00,$00,$06,$06  $10-$17
+       FCB $00,$06,$00,$06,$00,$00,$00,$00  $18-$1F
+       FCB $07,$87,$07,$07,$07,$07,$07,$07  $20-$27
+       FCB $07,$07,$07,$07,$07,$07,$07,$07  $28-$2F
+       FCB $06,$06,$06,$06,$06,$06,$06,$06  $30-$37
+       FCB $86,$06,$86,$06,$86,$86,$06,$06  $38-$3F
+       FCB $06,$00,$00,$06,$06,$00,$06,$06  $40-$47
+       FCB $06,$06,$06,$00,$06,$06,$00,$06  $48-$4F
+       FCB $06,$00,$00,$06,$06,$00,$06,$06  $50-$57
+       FCB $06,$06,$06,$00,$06,$06,$00,$06  $58-$5F
+       FCB $04,$00,$00,$04,$04,$00,$04,$04  $60-$67
+       FCB $04,$04,$04,$00,$04,$04,$04,$04  $68-$6F
+       FCB $05,$00,$00,$05,$05,$00,$05,$05  $70-$77
+       FCB $05,$05,$05,$00,$05,$05,$05,$05  $78-$7F
+       FCB $01,$01,$01,$82,$01,$01,$01,$00  $80-$87
+       FCB $01,$01,$01,$01,$02,$07,$02,$00  $88-$8F
+       FCB $03,$03,$03,$83,$03,$03,$03,$03  $90-$97
+       FCB $03,$03,$03,$03,$03,$03,$03,$03  $98-$9F
+       FCB $04,$04,$04,$84,$04,$04,$04,$04  $A0-$A7
+       FCB $04,$04,$04,$04,$04,$04,$04,$04  $A8-$AF
+       FCB $05,$05,$05,$85,$05,$05,$05,$05  $B0-$B7
+       FCB $05,$05,$05,$05,$05,$05,$05,$05  $B8-$BF
+       FCB $01,$01,$01,$82,$01,$01,$01,$00  $C0-$C7
+       FCB $01,$01,$01,$01,$82,$00,$02,$00  $C8-$CF
+       FCB $03,$03,$03,$83,$03,$03,$03,$03  $D0-$D7
+       FCB $03,$03,$03,$03,$83,$83,$03,$03  $D8-$DF
+       FCB $04,$04,$04,$84,$04,$04,$04,$04  $E0-$E7
+       FCB $04,$04,$04,$04,$84,$84,$04,$04  $E8-$EF
+       FCB $05,$05,$05,$85,$05,$05,$05,$05  $F0-$F7
+       FCB $05,$05,$05,$05,$85,$85,$05,$05  $F8-$FF
+       PAGE
+**********************************************
+*      OPCODE TEXT TABLE  TABT
+*        FOUR ASCII CHARACTERS PER OP CODE
+**********************************************
+TABT   EQU *
+       FCC 4,FCB  $00
+       FCC 4,NOP 
+       FCC 4,FCB
+       FCC 4,FCB 
+       FCC 4,LSRD
+       FCC 4,ASLD
+       FCC 4,TAP 
+       FCC 4,TPA 
+       FCC 4,INX   $08
+       FCC 4,DEX 
+       FCC 4,CLV 
+       FCC 4,SEV 
+       FCC 4,CLC 
+       FCC S
+       FCC 4,BNE 
+       FCC 4,BEQ 
+       FCC 4,BVC   $28
+       FCC 4,BVS 
+       FCC 4,BPL 
+       FCC 4,BMI 
+       FCC 4,BGE 
+       FCC 4,BLT 
+       FCC 4,BGT 
+       FCC 4,BLE 
+       FCC 4,TSX  FCC 4,LSRA
+       FCC 4,FCB 
+       FCC 4,RORA
+       FCC 4,ASRA
+       FCC 4,ASLA  $48
+       FCC 4,ROLA
+       FCC 4,DECA
+       FCC 4,FCB 
+       FCC 4,INCA
+       FCC 4,TSTA
+       FCC 4,FCB 
+       FCC 4,CLRA
+       FCC 4,NEGB  $50
+       FCC 4,FCB 
+       FCC 4,FCB
+       FCC 4,COMB
+       FCC 4,LSRB
+       FCC 4,FCB 
+       FCC 4,RORB
+       FCC 4,ASRB
+       FCC 4,ASLB  $58
+       FCC 4,ROLB
+       FCC 4,DECB
+       FCC 4,FCB
+       FCC 4,INCB
+       FCC 4,TSTB
+       FCC 4,FCB
+       FCC 4,CLRB
+       FCC 4,NEG  $60
+       FCC 4,FCB
+       FCC 4,FCB
+       FCC 4,COM
+       FCC 4,LSR
+       FCC 4,FCB
+       FCC 4,ROR
+       FCC 4,ASR
+       FCC 4,ASL  $68
+       FCC 4,ROL
+       FCC 4,DEC
+       FCC 4,FCB
+       FCC 4,INC
+       FCC 4,TST
+       FCC 4,JMP
+       FCC 4,CLRTA
+       FCC 4,LDAA
+       FCC 4,FCB
+       FCC 4,EORA  $88
+       FCC 4,ADCA
+       FCC 4,ORAA
+       FCC 4,ADDA
+       FCC 4,CPX
+       FCC 4,BSR
+       FCC 4,LDS
+       FCC 4,FCB
+       FCC 4,SUBA  $90
+       FCC 4,CMPA
+       FCC 4,SBCA
+       FCC 4,SUBD
+       FCC 4,ANDA
+       FCC 4,BITA
+       FCC 4,LDAA
+       FCC 4,STAA
+       FCC 4,EORA  $9UBA  $B0
+       FCC 4,CMPA
+       FCC 4,SBCA
+       FCC 4,SUBD
+       FCC 4,ANDA
+       FCC 4,BITA
+       FCC 4,LDAA
+       FCC 4,STAA
+       FCC 4,EORA  $B8
+       FCC 4,ADCA
+       FCC 4,ORAA
+       FCC 4,ADDA
+       FCC 4,CPX
+       FCC 4,JSR
+       FCC 4,LDS
+       FCC 4,STS
+       FCC 4,SUBB  $C0
+       FCC 4,CMPB
+       FCC 4,SBCB
+       FCC 4,ADDD
+       FCC 4,ANDB
+       FCC 4,BITB
+       FCC 4,LDAB
+       FCC 4,FCB
+       FCC 4,EORB  $C8
+       FCC 4,ADCB
+       FCC 4,ORAB
+       FCC 4,ADDB
+       FCC 4,LDD
+       FCC 4,FCB
+       FCC 4,LDX
+       FCC 4,FCB
+       FCC 4,SUBB  $D0
+       FCC 4,CMPB
+       FCC 4,SBCB
+       FCC 4,ADDD
+       FCC 4,ANDB
+       FCC 4,BITB
+       FCC 4,LDAB
+       FCC 4,STAB
+       FCC 4,EORB  $D8
+       FCC 4,ADCB
+       FCC 4,ORAB
+       FCC 4,ADDB
+       FCC 4,LDD FCC 4,ADDD
+       FCC 4,ANDB
+       FCC 4,BITB
+       FCC 4,LDAB
+       FCC 4,STAB
+       FCC 4,EORB  $F8
+       FCC 4,ADCB
+       FCC 4,ORAB
+       FCC 4,ADDB
+       FCC 4,LDD
+       FCC 4,STD
+       FCC 4,LDX
+       FCC 4,STX  $FF
+       SPC 2
+ENDPRG EQU *
+LDADDR EQU (ENDPRG+STACK+$FF)!.$FF00  LOAD ADDRESS FOR 
+*        INPUT FILE.  ROUND OFF TO EVEN PAGE BOUNDARY.
+       END  BEGIN
+
+
+

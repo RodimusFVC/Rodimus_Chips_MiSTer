@@ -1,0 +1,303 @@
+
+
+       NAM CODEP
+*
+*      REV 4 10-22-76
+*
+       OPT OT,NOG
+XSTR   RMB 2
+CXSTR  RMB 2
+WSPEED RMB 2 WORD SPEED
+SPEED  RMB 2 CHAR. SPEED
+BBOT   RMB 217
+BTOP   RMB 1
+PCRLF  EQU $F021
+PDATA  EQU $F018
+GDATA  EQU $F015
+PMESS  EQU $F024
+INADDR EQU $F00F
+       ORG $4004
+PIA1AD RMB 1
+PIA1AC RMB 1
+PIA1BD RMB 1
+PIA1BC RMB 1
+******************************************************************
+*THIS  PROGRAM IS A DEMO PROGRAM FOR THE EXORCISER.
+*IT    TAKES THE ASCII DATA FROM THE KEYBOARD AND CONVERTS
+*IT    TO MORSE CODE. THE CODE IS SENT OUT THE CB2 LINE 
+*OF    PIA1BC. THE CONVERTED CODE CHARACTER IS DISPLAYED
+*TO    LED'S CONNECTED TO PIA1AD.
+**********************************************************************
+       ORG $2000  
+*                     KN  BK  AR  SK   ACK   
+CODE   FCB 0,$B4,$8B,$54,$16,0,$14,0  
+*                 ERR         SP 
+       FCB 1,0,0,0,0,$0D,0,0  
+       FCB 0,0,0,0,0,0,0,0
+*                         AS 
+       FCB 0,0,0,$44,0,0,0,0  
+*                   SP    ''          '  
+RTAB   FCB $21,0,$4A,0,0,0,0,$7A  
+*                   (    )       ."  -   .   /   
+       FCB $B6,$B2,0,0,$CE,$86,$56,$94
+*                   0   1   2   3   4  5  6   7  
+       FCB $FC,$7C,$3C,$1C,$0C,4,$84,$C4  
+*                   8   9   :   ;    BT(=)  ?
+       FCB $E4,$F4,$E2,$AA,0,$8C,0,$32
+*                     A   B   C   D   E   F   G  
+       FCB 0,$60,$88,$A8,$90,$40,$28,$D0  
+*                   H   I   J   K   L   M   N   O
+       FCB $08,$20,$78,$B0,$48,$E0,$A0,$F0
+*                   P   Q   R   S   T   U   V   W
+       FCB $68,$D8,$50,$10,$C0,$30,$18,$70
+*                   X   Y   Z
+       FCB $98,$B8,$C8
+       SPC 1  
+***RESTARTROUTINE***   
+START  CLR A BEGINING OF PROG.
+       STA A PIA1AC CLR CONTROL REG'S
+       STA A PIA1BC
+       STA A PIA1AD ALL INPUTS ON "A" SIDE
+       COM A
+       STA A PIA1BD ALL OUTPUTS ON "B" SIDE
+       LDA A #$34
+       STA A PIA1AC CA/B2 LINES LOW
+       STA A PIA1BC &PDR ACCESS
+       LDS #$00FF SET STACK POINTER TO TOP OF RAM
+       LDX #$FF CLR RAM 0-FF
+L1     CLR 0,X
+       DEX
+       BNE L1
+       CLR 0
+       LDX #$02AA INZ CODE SPEED
+       STX WSPEED
+       STX SPEED INZ CHAR CODE SPEED
+RSP    LDX #BTOP RESET POINTER
+       STX XSTR
+       LDX #CODE
+       STX CXSTR
+*
+**********STARTOF PROGRAM***************
+*
+NLINE  JSR PCRLF DO CR/LF START Of PROG.
+       LDA A #'!
+L2     JSR PDATA PRINT "!" PROMPT
+       LDA A #$20 SEND SPACE TO KYBRD
+       JSR PDATA
+L3     JSR GDATA GET DATA FM KYBRD
+       CMP A #$1B LOOK FOR ESC CHAR
+       BNE CTEST
+       JMP SSED SET SEND SPEED
+CTEST  CMPA #$5A
+       BLE STM
+       CMPA #$7F
+       BEQ RSP DEL LINE
+       CMPA #$5F
+       BEQ DELC  DEL LAST CHAR
+       BRA L3
+DELC   LDX XSTR
+       INX
+       STX XSTR
+       BRA L3
+STM    TAB
+CSTM   STAB CXSTR+1 CONVERT ASCII DATA TO-
+       LDX CXSTR   MORSE CODE FM TABLE
+       LDAB 0,X
+       BNE STM1 KICK OUT BAD CHAR'S
+       BRA L3
+STM1   LDX XSTR GET BUFFER POINTER
+       CPX #BBOT+1
+       BEQ BUFFUL BUFFER FULL
+       STAB 0,X
+       CMPB #$0D "CR"
+       BNE L4
+       JMP SODATA
+L4     DEX
+       STX XSTR
+       BRA L3
+BUFFUL STAB 0,X STORE LAST CHAR
+       DEX
+       LDAA #$0D
+       STAA 0,X
+       DEX
+       STX XSTR
+       JSR PCRLF DO CR/LF
+       LDX #M1
+L5     JSR PMESS PRINT STRING ON KB.
+       BRA SODATA
+M1     FCC / INPUT BUFFER FULL/
+       FCB 04
+       SPC 5
+*        SEND OUT DATA FROM BUFFER
+*
+SODATA LDX #BTOP
+L7     LDAA 0,X
+       DEX
+       STX XSTR
+L6     CMPA #$0D TEST FOR CR BOT OF BUF
+       BEQ CR
+       CMPA #$21 TEST FOR WORD SP
+       BNE STO NO WORD SP
+       BRA SPDLY
+CR     CLR 1,X "CR" FOUND & CLR'ED
+       LDX #BTOP RESTORE POINTER TO-
+       STX XSTR  TOP OF BUFFER.
+       JMP NLINE
+**********MORSEOUTPUT CODE *****************
+STO    STA A PIA1BD STA A TO LED'S
+L8     ASLA
+       LDAB #$3C
+       STAB PIA1BC OUTPUT A "1" TO CB2.
+       BCC DIT SEND A DIT
+DAH    LDAB #30 SEND DAH
+       BSR DLY
+L9     LDAB #$34
+       STAB PIA1BC OUTPUT A "0" TO CB2
+       CMPA #$80 TEST FOR END OF-
+       BNE L13 OF CHAR.
+       LDX XSTR
+       LDAB 0,X GET NEXT CHAR.
+       CMPB #$21 TEST FOR SPACE
+       BNE L13
+       DEX
+       STX XSTR
+SPDLY  LDAB #70
+       BSR WDLY DLY FOR SPACE
+       BRA L12 GET NEXT CHAR FM BUF.
+L13    LDAB #10
+       BSR DLY DELAY FOR 10.
+       BRA L10
+DIT    LDAB #10 SEND DIT
+       BSR DLY DELAY FOR 10.
+       BRA L9 OUTPUT A "0" FOR 1.
+L10    CMPA #$80 TEST FOR CHAR FINISHED.
+       BNE L8 NOT FINISHED
+       LDAB #20 YES FINISHED.
+       BSR DLY
+L12    LDX XSTR GET NEW CHAR FM BUFFER.
+       BRA L7
+*************************************************
+DLY    LDX SPEED DELAY LOOP FOR MORSE TIMING
+D1     DEX
+       BNE D1
+       DECB
+       BNE DLY
+       RTS
+*
+*
+WDLY   LDX WSPEED DLY FOR SPACE
+W1     DEX
+       BNE W1
+       DECB
+       BNE WDLY
+       RTS
+*
+*********SUBROUTINETO CONVERT DEC. TO BIN.*******:
+*
+CDTB   TAB
+       ANDA #$0F
+       ANDB #$F0
+       BEQ DONE
+       LSRB
+       LSRB
+       LSRB
+       LSRB
+       PSHB
+       TSX
+       CLRB
+ADD    ADDB #10
+       DEC 0,X
+       BNE ADD
+       ABA
+       INS
+DONE   RTS
+*
+*******SUBROUTINETO DIV $3A98 BY (ACCA)***********
+*
+*********STACKLOOKS LIKE********
+***0,X COUNTER
+***1,X DIVISOR MSBYTE
+***2,X DIVISOR LSBYTE 00
+***3,X RESULT MSBYTE
+***4,X RESULT LSBYTE
+***5,X RETURN ADDR MSBYTE
+***6,X RETURN ADDR LSBYTE
+***********************************
+*
+DIV    CLRB
+       PSHB
+       PSHB
+       PSHB
+       PSHA
+       DES
+       TSX
+       LDAA #9
+       TST 1,X
+       BMI DIV1
+DIV2   INCA
+       ASL 2,X
+       ROL 1,X
+       BMI DIV1
+       CMPA #17
+       BNE DIV2
+DIV1   STAA 0,X
+       LDAA #$3A
+       LDAB #$98
+DIV3   SUBB 2,X
+       SBCA 1,X
+       BCC DIV4
+       ADDB 2,X
+       ADCA 1,X
+       CLC
+       BRA DIV5
+DIV4   SEC
+DIV5   ROL 4,X
+       ROL 3,X
+       LSR 1,X
+       ROR 2,X
+       DEC 0,X
+       BNE DIV3
+       LDX 3,X RETURN RESULT IN X.
+       INS
+       INS
+       INS
+       INS
+       INS
+       RTS
+*
+**********SETUP SPEED FROM KYBRD *****************
+*
+SSED   LDX #M3
+       JSR PMESS PRINT STRING M3
+       LDX #SPEED
+       JSR INADDR INPUT CHAR SPEED
+       TSTB
+       BEQ SSED NO INPUT
+SWDS   LDX #M4
+       JSR PMESS PRINT STRING M4
+       LDX #WSPEED
+       JSR INADDR INPUT WORD SPEED
+       TSTB
+       BEQ SWDS NO INPUT TO WSPEED
+       TST SPEED
+       BNE SSED
+       TST WSPEED
+       BNE SWDS
+       LDAA SPEED+1
+       JSR CDTB CONVERT DEC. TO BIN.
+       BSR DIV CAL TIMER CONSTANT
+       STX SPEED DIV $3A98/$WPM
+       LDAA WSPEED+1
+       JSR CDTB
+       BSR DIV CAL TIMER CONSTANT
+       STX WSPEED
+GOOD   JMP NLINE GET NEW LINE OF DATA
+*
+M3     FCC / INPUT CHAR. SPEED IN DEC. WPM /
+       FCB 4
+M4     FCC / INPUT WORD SPEED IN DEC. WPM /
+       FCB 4
+*
+       END
+       MON
+

@@ -1,0 +1,849 @@
+
+
+              NAM     MONTR4
+*PROGRAMERS:DENNISHUME
+*                DAN DONALDSON
+*                WAYNE ANDREWS
+*
+*THIS  PROGRAM PROVIDES EXTENDED MONITOR
+*FUNCTIONSUSING MOTOROLA MIKBUG I/O
+*SUBROUTINES.
+*
+*THE   PROGRAM HAS THE FOLLOWING COMMANDS:
+*       BD  IS BINARY DUMP ROUTINE
+*       BL  IS BINARY LOAD ROUTINE
+*       E   IS EXAMINE MEMORY BLOCK
+*       F   IS FIND HEX STRING
+*       G   IS GO TO TARGET PROGRAM
+*       I   IS INSERT HEX STRING
+*       L   IS HEX LOADER
+*       M   IS MEMORY BLOCK MOVER
+*       ON  IS OFFSET COMPUTER (NONSTORE)
+*       OS  IS OFFSET COMPUTER (STORE)
+*       P   IS PRINT ASCII TEXT
+*       S   IS SHIFT BLOCK OF MEMORY LEFT
+*       T   IS ASCII TEXT BUILDER
+*       ESC (ESCAPE) RETURNS CONTROL TO MIKBUG
+*
+*ALL   REMAINING CHARACTERS (A TO Z)
+*ARE   RESERVED FOR FUTURE ROUTINES.
+*
+MIKBUG  EQU     $E0D0
+PDATA1  EQU     $E07E
+INEEE    EQU     $E1AC
+OUTEEE  EQU     $E1D1
+OUTS      EQU     $E0CC
+OUT2HS  EQU     $E0CA
+OUT4HS  EQU     $E0C8
+STACK    EQU     $A062
+IOUT2    EQU     $E1E3
+DEL        EQU     $E1EF
+DE          EQU     $E1F3
+XTEMP    EQU     $A012
+BA          EQU     $A07A
+EA          EQU     $A07C
+BA1        EQU     $A07E
+*
+              ORG     $0000
+*
+*****
+*BYTE
+*****
+*FUNCTIONS:BYTE,BYTE2
+*INPUT:NONE
+*OUTPUTS:NONE
+*CALLS:INHEX
+*REGS  USED:A,B ;B SAVED IN STK.
+*DESCRIPTION:BUILDS1 HEX BYTE IN A.
+*
+BYTE      BSR     INHEX
+BYTE2    PSHB            SAVE B
+              ASLA
+              ASLA
+              ASLA
+              ASLA
+              TAB
+              BSR     INHEX
+              ABA
+              PULB            RESTORE B
+              RTS
+*
+******
+*BYTE1
+******
+*
+BYTE1    BSR     INHEX1
+              BSR     BYTE2
+              RTS
+*
+**************
+*INPUT HEX CHR
+**************
+*FUNCTIONS:INHEX,INHEX1,
+*INPUT:1ASCII CHAR FROM TERMINAL
+*OUTPUT:NONE
+*CALLS:INEEE
+*REGS  USED:A
+*DESCRIPTION:INPUT1 ASCII CHAR
+*                 & TEST FOR HEX.
+*                 GO TO MONTR4 IF NOTHEX.
+*
+INHEX    JSR     INEEE
+INHEX1  SUBA    #$30
+              BMI     NOTHEX
+              CMPA    #$9
+              BLE     IN1HG
+              CMPA    #$11
+              BMI     NOTHEX
+              CMPA    #$16
+              BGT     NOTHEX
+              SUBA    #$7
+IN1HG    RTS
+NOTHEX  JMP     MONTR4
+*
+******
+*FETCH
+******
+*FUNCTION:FETCH
+*INPUT:NONE
+*OUTPUT:NONE
+*CALLS:BYTE
+*REGS  USED:A,XR
+*DESCRIPTION:BUILDS1 ADDRESS
+*                 (4 HEX CHRS.).
+*                 STORES INDEXED.
+*
+FETCH    BSR     BYTE    INPUT MSB OF ADDRESS
+              STAA    X       STORE MSB OF ADDRESS
+              BSR     BYTE    INPUT LSB OF ADDRESS
+              STAA    1,X     STORE LSB OF ADDRESS
+              RTS
+*
+A1          LDX     #P1
+              BSR     POUT
+              LDX     #BA
+              BSR     FETCH
+              RTS
+A2          LDX     #P2
+              BSR     POUT
+              LDX     #EA
+              BSR     FETCH
+              RTS
+A3          LDX     #P3     GET 'TO' ADDRESS
+              BSR     POUT
+              LDX     #BA1
+              BSR     FETCH
+              RTS
+A4          LDX     #P4     GET OFST ADDRESS
+              BSR     POUT
+              BSR     BYTE
+              TAB
+              RTS
+*
+**************
+*BUILD ADDRESS
+**************
+*FUNCTIONS:BADDR1,BADDR2,BOUT
+*INPUTS:NONE
+*OUTPUTS:NONE
+*CALLS:A1,A2
+*REGS  USED:A,XR ;BA,EA
+*DESCRIPTION:BUILDS1 ADDRESS (BA) OR
+*                 2 ADDRESS & LOADS XR WITH BA.
+*
+BADDR1  BSR     A1      GET BA ADDRESS
+              BRA     BOUT
+BADDR2  BSR     A1      GET BA & EA ADDRESSES
+              BSR     A2
+BOUT      LDX     BA
+              RTS
+POUT      JMP     PDATA1
+*
+*********************
+*EXAMINEMEMORY BLOCK
+*********************
+*FUNCTION:EXAM
+*INPUTS:BA,EA
+*OUTPUTS:BATO EA
+*CALLS:BADDR2,KOUNT,OUT2HS
+*REGS  USED:A,B,XR ;BA,EA
+*DESCRIPTION:OUTPUTSBLOCKS OF MEMORY TO
+*                 TERMINAL (BA TO EA INCLUSIVE)
+*                 IN 16 BYTE BLOCKS.
+*
+EXAM      BSR     BADDR2
+EXAM1    CLRB
+              BSR     KOUNT   PRINT CURRENT ADDRESS
+EXAM2    JSR     OUT2HS
+              DEX
+              CPX     EA
+              BNE     NEXT
+              JMP     MONTR4
+NEXT      INX
+              INCB
+              CMPB    #$10
+              BEQ     EXAM1   PRINT CURRENT ADDRESS
+              BRA     EXAM2   EVERY 16 BYTES.
+*
+*******************
+*ASCII TEXT BUILDER
+*******************
+*FUNCTION:TEXT
+*INPUTS:BA,ASCIICHRS,^D TO EXIT
+*OUTPUTS:LASTADDRESS OF TEXT + 1
+*CALLS:BADDR1,CRLF,INEEE,KOUNT
+*REGS  USED:A,XR ;BA
+*DESCRIPTION:BUILDSLITERAL ASCII TEXT;
+*                 TYPE ^D TO EXIT TEXT BUILDER
+*                 AND PRINT NEXT ADDRESS.
+*
+TEXT      BSR     BADDR1  GET BEGIN ADDRESS
+              JSR     CRLF
+TEXT2    JSR     INEEE   GET CHARACTER
+              STAA    X
+              CMPA    #$4     STOP ON ^D
+              BNE     NEXT1
+              INX
+              BSR     KOUNT
+              JMP     MONTR4
+NEXT1    INX
+              BRA     TEXT2
+*
+*******************
+*ASCII TEXT PRINTER
+*******************
+*FUNCTIONS:PTEXT,KOUNT
+*INPUTS:BA
+*OUTPUTS:ASCIITEXT STARTING AT BA
+*CALLS:BADDR1,CRLF,PDATA1,OUT4HS
+*REG   USED:A,XR ;BA
+*DESCRIPTION:PRINTSLITERAL ASCII
+*                 TEXT BEGINNING AT BA.
+*
+PTEXT    BSR     BADDR1  GET BEGIN ADDRESS
+              JSR     CRLF
+              JSR     PDATA1
+              JMP     MONTR4
+EXAMB    BRA     EXAM
+KOUNT    STX     BA      COUNTS NUMBER BYTES
+              LDX     #BA
+              JSR     CRLF
+              JSR     OUT4HS  PRINT ADDRESS
+              LDX     BA
+              RTS
+*
+*****************
+*HEX   LOAD ROUTINE
+*****************
+*FUNCTIONS:LOAD
+*INPUTS:BA
+*OUTPUTS:[SEEDESCRIPTION]
+*CALLS:BADDR1,BYTE1
+*REGS  USED:A,B,XR ;BA
+*DESCRIPTION:LOADSHEX CHRS INTO
+*                 CONSECUTIVE MEMORY LOCATIONS
+*                 STARTING AT BA.
+*                 PRINTS CURRENT ADDRESS WHEN
+*                 (^A) IS TYPED.
+*                 PRECEDING ADDRESS IS OPENED
+*                 BY TYPING (^).
+*
+LOAD      BSR     BADDR1  GET BEGIN ADDRESS
+LOAD1    CLRB            SET BYTE COUNTER
+              BSR     KOUNT
+LOAD2    JSR     INEEE   INPUT FIRST 1/2 BYTE.
+              CMPA    #'^
+              BEQ     NONO
+              CMPA    #$1
+              BEQ     RST
+              JSR     BYTE1   CONVERT FIRST 1/2 BYTE TO
+              STAA    X       HEX AND INPUT SECOUND 1/2 BYTE
+              INX             AND CONVERT TO HEX.
+              INCB
+              CMPB    #$10
+              BEQ     LOAD1   PRINT CURRENT ADDRESS
+              JSR     OUTS    EVERY 16 BYTES.
+              BRA     LOAD2
+*
+RST        JSR     OUTS    OUTPUT SPACE
+              INS             RESET STACK POINTER
+              INS
+              BRA     LOAD1
+NONO      DEX
+              DECB
+              BRA     RST
+*******************
+*MEMORYBLOCK MOVER
+*******************
+*FUNCTIONS:MOVE
+*INPUTS:BA,EA;
+*            BEGIN ADDR OF DEST. (BA1)
+*OUTPUTS:NONE
+*REGS  USED:A,XR ;BA,EA,BA1
+*DESCRIPTION:MOVESBLOCK OF MEMORY
+*                 FROM (BA TO EA) TO
+*                 [BA1 TO BA1+(EA-BA)]
+*
+MOVE      JSR     BADDR2  GET BA & EA ADDRESS
+              JSR     A3      GET 'TO' ADDRESS
+              LDX     BA
+NDONE    LDAA    X       LOAD DATA IN A
+              LDX     BA1
+              STAA    X       STORE A IN NEW LOCATION
+              INX             INCREMENT ADDR. POINTERS
+              STX     BA1
+              LDX     BA
+              CPX     EA
+              BNE     MOVE1
+              JMP     MONTR4
+MOVE1    INX
+              STX     BA
+              BRA     NDONE
+*
+******************
+*INSERTSUBROUTINE
+******************
+*FUNCTIONS:INST
+*INPUTS:BA,EA
+*OUTPUTS:NONE
+*CALLS:BADDR2,CRLF,BYTE,OUTS
+*REGS  USED:A,B,XR ;BA,EA
+*DESCRIPTION:INSERTSHEX CHRS WHILE MOVING
+*                 MEMORY BLOCK (BA TO EA) TO RIGHT.
+*                 TYPE NONHEX CHR TO EXIT INSERT.
+*
+INST      JSR     BADDR2  INPUT BLOCK TO BE SHIFTED
+              JSR     CRLF
+INST1    LDAB    X
+              PSHB            SAVE OLD BYTE IN B
+              JSR     BYTE    INPUT NEW BYTE
+              STAA    X       INSERT NEW BYTE
+INST2    INX             INCREMENT ADDRESS POINTER
+              LDAA    X
+              PULB            RESTORE B
+              PSHA            SAVE A
+              STAB    X       MOVE B+1
+              DEX
+              CPX     EA
+              BEQ     INST3
+              INX
+              BRA     INST2
+INST3    INS
+              INX             INCREMENT BLOCK ADDR. POINTERS
+              STX     EA
+              LDX     BA
+              INX
+              STX     BA
+              JSR     OUTS
+              BRA     INST1
+*
+*******************
+*LEFT  SHIFT ROUTINE
+*******************
+*FUNCTIONS:SHFTL
+*INPUTS:BA,EA
+*OUTPUTS:NONE
+*CALLS:BADDR2,A4(OFST)
+*REGS  USED:A,B,XR ;BA,EA
+*DESCRIPTION:SHIFTSBLOCK OF MEMORY (BA TO EA)
+*                 LEFT BY THE NUMBER OF PLACES
+*                 (OFST). WHERE OFST IS HEX..
+*
+SHFTL    JSR     BADDR2
+              JSR     A4
+SHFTL1  LDX     BA
+SHFTL2  LDAA    X       GET CHARACTER
+              DEX
+              STAA    X
+              INX
+              CPX     EA
+              BEQ     TST2    PASS DONE
+              INX
+              BRA     SHFTL2  LOOP
+TST2      DECB
+              BNE     NEXT3
+              JMP     MONTR4
+NEXT3    DEX
+              STX     EA
+              LDX     BA
+              DEX
+              STX     BA
+              BRA     SHFTL1
+*
+*************************
+*OFFSETLOADER SUBROUTINE
+*************************      
+*FUNCTIONS:OFF,POS,SUB1,SUB2
+*INPUT:BRANCHINSTR. ADDRESS (BA)
+*           BRANCH DEST. ADDRESS (EA)
+*OUTPUT:OFFSET-PRINTOR STORE
+*            OVERFLOW
+*CALLS:INEEE,CRLF,BADDR2,POS,PDATA1
+*           OUTS,OUT2HS,OUT4HS,OUTEEE
+*REGS  USES:A,B,XR ;BA,EA,BA1
+*DESCRIPTION:COMPUTESOFFSET OR OVERFLOW
+*                 FOR RELATIVE BRANCH INSTRS.
+*                 ROUTINE IS CALLED BY TYPING
+*                 OS FOR STORE, ON FOR NONSTORE.
+*                 TO EXIT ROUTINE TYPE NONHEX CHR.
+*
+OFF        JSR     INEEE
+              CMPA    #'S
+              BNE     OFF1    BRANCH IF NONSTORE
+              LDAB    #1      SET B FLAG TO 1
+              PSHB            SAVE B FLAG IN STK.
+              BRA     OFF2
+OFF1      CLRB            SET B FLAG TO 0
+              PSHB            SAVE B FLAG IN STK.
+OFF2      JSR     CRLF
+              JSR     BADDR2  GET BA AND EA ADDRS.
+              STX     BA1     SAVE BRANCH ADDR IN BA1
+              LDX     #BA
+              BSR     POS     GO TO OFFSET SUBROUTINE
+              BNE     OUT4    IS FLAG A 0?
+              PULB
+              TSTB            TEST FLAG B FOR 0
+              PSHB
+              BNE     OFF3
+              STX     BA1     PRINT OFFSET IF FLAG B=0
+              LDX     #P4
+              JSR     PDATA1
+              LDX     BA1
+              BRA     OUT2
+OFF3      LDAA    X       LOAD A WITH OFFSET
+              LDX     BA1     SET XR TO STORE OFFSET
+              STAA    1,X     STORE OFFSET
+              INX             SET XR TO PRINT STORED OFFSET
+*
+******************
+*OUTPUT2 HEX CHRS
+******************
+*
+OUT2      JSR     OUTS
+              JSR     OUT2HS  PRINT OFFSET
+              BRA     OFF2
+*
+******************
+*OUTPUT4 HEX CHRS
+******************
+*
+OUT4      PSHA            SAVE FLAG A
+              JSR     OUTS
+              PULA            RESTORE FLAG A
+              JSR     OUTEEE  PRINT FLAG (+ OR -)
+              JSR     OUT4HS  PRINT OVERFLOW
+              BRA     OFF2
+*
+******************
+*OFFSETSUBROUTINE
+******************
+*FUNCTIONS:POS,SUB1,SUB2
+*INPUTS:[SEEDESCRIPTION]
+*OUTPUTS:[SEEDESCRIPTION]
+*CALLS:NONE
+*REGS  USED:A,B,XR ;BA,EA
+*DESCRIPTION:THISROUTINE DOES THE ARITHMETIC
+*                 FOR COMPUTING THE OFFSET. IT
+*                 MAY BE CALLED AS A SUBROUTINE FROM
+*                 ANY PROGRAM, PROVIDED THE BRANCH
+*                 ADDRESS IS PREVIOUSLY STORED IN
+*                 BA (HIGH BYTE) AND BA+1 (LOW BYTE)
+*                 AND BRANCH DESTINATION ADDRESS IS
+*                 STORED IN BA+2 (HIGH BYTE) AND BA+3
+*                 (LOW BYTE). XR MUST BE POINTING TO
+*                 THE ADDRESS OF BA.
+*
+*                 THE XR WILL BE POINTING AT RESULT
+*                 AT END OF EXECUTION. TEST A TO
+*                 DETERMINE IF RESULT OVERFLOWED.
+*                 IF A IS ZERO THEN RESULT IS AN OFFSET
+*                 (2 HEX CHRS).
+*                 IF A IS NONZERO RESULT IS OVERFLOWED
+*                 AND + OR - IS IN A (DIRECTION OF OVFL)
+*                 AND OVERFLOW IS 4 HEX CHRS.
+*
+POS        BSR     SUB1    THIS ROUTINE TESTS RESULT FOR
+              BMI     NEG     VALUE > 007F HEX.
+              BNE     POSOV
+              TST     3,X
+              BMI     POSOV
+              LDX     #BA+3   SET XR TO ADDR OF POS OFF
+              CLRA            CLEAR FLAG
+              RTS
+*
+*********
+*NEGATIVE
+*********
+*
+NEG        LDAA    X       THIS ROUTINE TESTS RESULT FOR
+              CMPA    #$FF    VALUE < FF81 HEX.
+              BNE     NEGOV
+              LDAA    1,X
+              BPL     NEGOV
+              CMPA    #$80
+              BEQ     NEGOV
+              LDX     #BA+1   SET XR TO ADDR OF NEG OFF
+              CLRA            CLEAR FLAG
+              RTS
+*
+******************
+*POSITIVEOVERFLOW
+******************
+*
+POSOV    CLR     X       COMPUTE POSITIVE OVERFLOW
+              LDAA    #$7F
+              STAA    1,X
+              BSR     SUB2
+              LDAA    #'+     LOAD FLAG WITH LITERAL "+"
+              BRA     NEGOV1
+*
+******************
+*NEGATIVEOVERFLOW
+******************
+*
+NEGOV  LDAA #$FF COMPUTE NEGATIVE OVERFLOW
+              STAA    2,X
+              LDAA    #$81
+              STAA    3,X
+              BSR     SUB2
+              LDAA    #'-     LOAD FLAG WITH LITERAL "-"
+NEGOV1  INX             SET XR TO ADDR OF OVERFLOW
+              INX
+              RTS
+*
+*****************
+*SUBTRACTROUTINE
+*****************
+*
+SUB1      LDAA    #2      ADD 2 TO BRANCH ADDRESS
+              ADDA    1,X
+              STAA    1,X
+              LDAA    #0
+              ADCA    X
+              STAA    X
+SUB2      LDAB    3,X     COMPUTE OFFSET
+              SUBB    1,X
+              LDAA    2,X
+              SBCA    X
+              BMI     STORE
+              STAB    3,X     STORE POSITIVE RESULT
+              STAA    2,X
+              RTS
+STORE    STAB    1,X     STORE NEGATIVE RESULT
+              STAA    X
+              RTS
+*
+**************************
+*CARRIAGERETURN LINE FEED
+**************************
+*FUNCTIONS:CRLF
+*INPUTS:NONE
+*OUTPUTS:CARRIAGERETURN, LINE FEED
+*CALLS:OUTEEE
+*REGS  USED:A
+*
+CRLF      LDAA    #$D
+              JSR     OUTEEE
+              LDAA    #$A
+              JSR     OUTEEE
+              RTS
+*
+******************
+*SEARCHSUBROUTINE
+******************
+*FUNCTIONS:FIND
+*INPUTS:BA,EA,HEXSTRING TO BE FOUND
+*OUTPUTS:BEGINNINGADDRESS WHERE EACH
+*             STRING IS FOUND.
+*CALLS:BADDR2,CRLF,INEEE,BYTE1,OUTS,
+*           PDATA1,OUT4HS
+*REGS  USED:A,B,XR,SP ;BA,EA,
+*               BA1,STACK,TABLE1
+*DESCRIPTION:SEARCHESFOR A HEX STRING IN
+*                 MEMORY BLOCK (BA TO EA).
+*                 AFTER ENTERING BA,EA, ROUTINE
+*                 RESPONDS WITH CRLF. THEN TYPE
+*                 IN HEX STRING (256 CHRS MAX)
+*                 FOLLOWED BY A CARRIAGE RETURN.
+*                 ROUTINE WILL SEARCH BLOCK AND
+*                 PRINT THE BEGINNING ADDRESS
+*                 OF EACH LOCATION STRING IS FOUND.
+*                 %SRF INDICATES SEARCH FAILS....
+*
+FIND      JSR     BADDR2  INPUT BA AND EA
+              DEX             SET BA TO PULL FIRST BYTE
+              STX     BA
+              JSR     CRLF
+              LDX     #TABLE1+1
+              CLRB            CLEAR BYTE COUNTER
+NEXT4    JSR     INEEE   BUILD STRING TO BE FOUND
+              CMPA    #$D     IS CHR A CARRIAGE RETURN
+              BEQ     F1
+              JSR     BYTE1   BUILD 2ND HALF OF BYTE
+              STAA    X
+              INX
+              INCB            INCREMENT BYTE COUNTER
+              JSR     OUTS
+              BRA     NEXT4
+*
+F1          LDX     #TABLE1
+              STAB    X       STORE BYTE COUNTER CONTENTS
+              BEQ     SRF
+*
+TEST1    LDS     BA      THIS ROUTINE FINDS FIRST
+NEXT5    TSX             BYTE IN STRING.
+              DEX
+              CPX     EA
+              BEQ     SRF
+              LDX     #TABLE1
+              LDAB    X
+              INX
+              PULA
+              CMPA    X
+              BEQ     TEST2
+              BRA     NEXT5
+*
+TEST2    STS     BA      THIS ROUTINE FINDS
+NEXT6    DECB            SUCCESSOR BTYES IN STRING
+              BEQ     PRINT
+              STX     BA1
+              TSX
+              DEX
+              CPX     EA
+              BEQ     SRF
+              LDX     BA1
+              INX
+              PULA
+              CMPA    X
+              BEQ     NEXT6   LOOP AND TEST NEXT BYTE
+              BRA     TEST1
+*
+PRINT    LDS     #STACK  THIS ROUTINE PRINTS ADDRESS
+              JSR     CRLF    OF FIRST BYTE IN STRING..
+              LDX     #BA
+              JSR     OUT4HS
+              BRA     TEST1
+*
+SRF        LDX     #SF
+              LDS     #STACK
+              JSR     PDATA1
+              JMP     MONTR4
+*
+************
+*BINARYDUMP
+************
+*FUNCTIONS:BDUMP
+*INPUTS:BA,EA,"G"TO DUMP
+*OUTPUTS:[SEEDESCRIPTION]
+*CALLS:BADDR2,OUTEEE
+*REGS  USED:A,B,XR ;BA,EA
+*DESCRIPTION:OUTPUTSMEMORY BLOCK (BA TO EA)
+*                 IN BINARY FORMAT. DUMP IS
+*                 STARTED BY TYPING G AFTER
+*                 BA AND EA HAS BEEN ENTERED.
+*                 RETURNS TO MONTR4 AFTER DUMP.
+BIDUMP  JSR     BADDR2
+              JSR     CRLF
+BD1        JSR     INEEE
+              CMPA    #'G     START DUMP IF A IS "G"
+              BNE     BD1
+              LDAB    #$10
+BD2        LDAA    #0      OUTPUT HEADER (16 ZEROS)
+              BSR     OUTE
+              DECB
+              BNE     BD2
+*
+              LDAA    #'Z     LOAD START CHARACTOR
+              BSR     OUTE    OUTPUT START CHARACTOR
+*
+              LDX     #BA     THIS ROUTINE OUTPUTS (BA & EA)
+              LDAA    X       ADDRESSES.
+              BSR     OUTE
+              LDAA    1,X
+              BSR     OUTE
+              LDAA    2,X
+              BSR     OUTE
+              LDAA    3,X
+              BSR     OUTE
+*
+              LDX     BA
+NEXT7    LDAA    X       THIS ROUTINE OUTPUTS BINARY
+              BSR     OUTE    DATA TO TERMINAL.
+              CPX     EA
+              BEQ     STOP
+              INX
+              BRA     NEXT7
+STOP      JMP     MONTR4
+OUTE      JMP     OUTEEE
+*
+**************
+*BINARYLOADER
+**************
+*FUNCTIONS:BINARY,BILOAD,SAVE,INEE,
+*               DEL1,DE1,OUT
+*INPUTS:BDTO DUMP.
+*            BL TO LOAD.
+*            BINARY TAPES FORMATED BY BIDUMP.
+*OUTPUTS:NONE
+*CALLS:INEEE,IOUT2,DE,DEL
+*REGS  USED:A,B,XR ;BA,EA,XTEMP
+*DESCRIPTION:LOADSBINARY FORMATED DATA.
+*                 TAPES USING THIS LOADER
+*                 MUST BE DUMPED BY THE BIDUMP
+*                 ROUTINE IN MONTR4.
+*
+BINARY  JSR     INEEE
+              CMPA    #'D
+              BEQ     BIDUMP
+              JSR     CRLF
+BILOAD  BSR     INEE
+              CMPA    #'Z     FIND START CHARACTOR
+              BNE     BILOAD
+              LDX     #BA     SET XR TO INPUT ADDRESSES
+              LDAB    #$4     SET BYTE COUNTER TO 4
+BIL2      BEQ     BIL1    START DATA LOAD IF ADDRESSES
+              BSR     INEE    ARE LOADED.
+              STAA    X
+              INX             INCREMENT ADDRESS POINTER
+              DECB
+              BRA     BIL2
+BIL1      LDX     BA
+*
+NEXT8    BSR     INEE    INPUT AND LOAD DATA
+              STAA    X
+              CPX     EA
+              BEQ     STOP2
+              INX
+              BRA     NEXT8
+STOP2    JMP     MONTR4
+*
+SAV        STX     XTEMP
+              LDX     #$8004
+              RTS
+*
+INEE      PSHB
+              BSR     SAV
+IN1        LDAA    X
+              BMI     IN1
+              CLR     2,X
+              BSR     DE1
+              BSR     DEL1
+              LDAB    #$4
+              STAB    2,X
+              ASLB
+IN3        BSR     DEL1
+              SEC
+              ROL     X
+              RORA
+              DECB
+              BNE     IN3
+              BSR     DEL1
+OUT        JMP     IOUT2
+DEL1      JMP     DEL
+DE1        JMP     DE
+*
+********************
+********************
+*PROGRAMENTRY POINT
+********************
+********************
+*FUNCTIONS:MONTR4
+*INPUTS:1ASCII CHR FROM TERMINAL
+*OUTPUTS:"?"FOR ILLEGAL COMMAND
+*CALLS:ALLMONTR4 ROUTINES
+*REGS  USED:A,XR,SP ;MONTR4 ROUTINES MAY
+*               USE ALL REGESTORS.
+*DESCRIPTION:SELECTSSUBROUTINE IN MONTR4
+*                 TO BE EXECUTED. A LOOK UP
+*                 TABLE SCHEME RATHER THAN A
+*                 COMPARE SCHEME IS USED TO FIND
+*                 THE CORRECT ROUTINE TO
+*                 EXECUTE. TO EXIT MONTR4
+*                 TYPE ESCAPE...
+*
+MONTR4  LDS     #STACK
+              LDX     #PROMPT
+              JSR     PDATA1
+              JSR     INEEE
+              CMPA    #$1B    IF CHR IS (ESC)
+              BEQ     RTN     GOTO MIKBUG
+              CMPA    #$40
+              BLE     OHYA
+              CMPA    #$55
+              BGE     OHYA
+              LDX     #TABLE0
+              ANDA    #$1F    DELETE TOP 3 BITS
+              ASLA            MULTIPLY A BY 2
+LOOP1    CMPA    #0
+              BEQ     DOIT
+              INX
+              DECA
+              BRA     LOOP1
+DOIT      LDX     X
+              JMP     X
+OHYA      LDAA    #'?
+              JSR     OUTEEE
+              BRA     MONTR4
+RTN        JMP     MIKBUG
+*
+**************
+*G0    SUBROUTINE
+**************
+*FUNCTIONS:GO
+*INPUTS:NONE
+*OUTPUTS:NONE
+*CALLS:BADDR1
+*REGS  USED:XR ;BA
+*               USER ROUTINE MAY USE ALL REGS.
+*DESCRIPTION:GOESTO SUBROUTINE CALLED BY
+*                 CONTENTS OF BA. CALLED ROUTINE
+*                 MUST RTS ($39) AT END TO RETURN
+*                 TO MONTR4 CONTROL..
+*
+GO          JSR     BADDR1
+              JSR     X
+              BRA     MONTR4
+*
+******************
+*MONTR4ASCII TEXT
+******************
+*
+PROMPT  FCB     $13,$14,$D,$A,'>,$4
+P1          FCB     $20,'B,'A,'=,$4
+P2          FCB     $20,'E,'A,'=,$4
+P3          FCB     $20,'T,'O,$20,'B,'A,'=,$4
+P4          FCB     $20,'O,'F,'S,'T,'=,$4
+SF          FCB     $D,$A,'%,'S,'R,'F,$4
+*
+**************
+*PROGRAMTABLE
+**************
+*
+TABLE0  FDB     MONTR4  RESERVED
+T0A        FDB     MONTR4  RESERVED
+T0B        FDB     BINARY
+T0C        FDB     MONTR4  RESERVED
+T0D        FDB     MONTR4  RESERVED
+T0E        FDB     EXAM
+T0F        FDB     FIND
+T0G        FDB     GO
+T0H        FDB     MONTR4  RESERVED
+T0I        FDB     INST
+T0J        FDB     MONTR4  RESERVED
+T0K        FDB     MONTR4  RESERVED
+T0L        FDB     LOAD
+T0M        FDB     MOVE
+T0N        FDB     MONTR4  RESERVED
+T0O        FDB     OFF
+T1P        FDB     PTEXT
+T1Q        FDB     MONTR4  RESERVED
+T1R        FDB     MONTR4  RESERVED
+T1S        FDB     SHFTL
+T1T        FDB     TEXT
+              RMB     12      RESERVE 12 BYTES FOR U-Z
+TABLE1  RMB     256     RESERVE RAM FOR SEARCH TABLE
+              ORG     $A048
+              FDB     MONTR4
+              END
+
+

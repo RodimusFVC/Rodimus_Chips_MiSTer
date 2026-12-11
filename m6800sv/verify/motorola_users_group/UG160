@@ -1,0 +1,108 @@
+
+
+       NAM BINCON
+       OPT REL
+       XDEF BINBCD,BINASC
+*
+**********************************************************************
+*
+*      BINARY TO UNPACKED BCD (1 BYTE/1 DIGIT,
+*      RIGHT JUSTIFIED) OR DECIMAL ASCII CONVERSION
+*
+*      2 ROUTINES EXIST:
+*             BINARY TO UNPACKED BCD (BOF  1.  BYTE OF BINARY NUMBER (MSB)
+*        BINE    "    LAST    "        "         (LSB)
+*        BCD     "     1.     "    BCD(ASCII) "  (MSD)
+*        BCDE    "    LAST    "        "         (LSD)
+*
+*      THE PROGAM CONVERTS THE BINARY NUMBER IN
+*      BIN...BINE TO UNPACKED BCD OR ASCII NUMBER
+*      INTO BCD...BCDE RIGHT JUSTIFIED,WITH
+*      LEADING ZEROS. THE BINARY NUMBER IS LOST.
+*
+*      THE LENGTH OF BINARY OR BCD(ASCII) NUMBER CAN
+*      BE ANY.HE USER MUST PROVIDE ENOUGH SPACE FOR
+*      BCD (ASCII) NUMBER. FOR EXAMPLE,IN THE LISTING
+*      THERE ARE 4 BYTES FOR BINARY NUMBER (MAX
+*      16**8-1 = 4 294 967 295) WHICH REQUIRES 10
+*      BYTES FOR BCD (ASCII) NUMBER. IF THERE ARE NOT
+*      ENOUGH SPACE FOR HE BCD(ASCII) NUMBER,THE MOST
+*      SIGNIFICANT DIGITS ARE LOST (THE NUMBER IS
+*      RIGHT JUSTIFIED IN THE AREA).
+*
+*      ALL REGISTERS ARE DESTROYED
+*
+*      PROGRAM SIZE: 90 BYTES
+*
+*      ADD 3-ALGORITHM IS USED.THE TIME FOR CONVERSION
+*      IS ALMOST THE SAME FOR ALL BINARY NUMBERS WITH
+*      THE SAM LENGTH. TYPICAL TIMES ARE:
+*         1-BYTE BINRY NUMBER:   1.9 MSEC
+*         2-        "         :   5.9 MSEC
+*         3-        "         :  13.6 MSEC
+*         4-        "           22.5 MSEC
+*
+*      IF YOU DON'T HAVE MACRO ASSEMBLER,YOU
+*      MUST DELETE ROWS 2,3,66,73 AND CHANGE
+*      ROW 94 TO:LDAB #BINE-BIN+1
+*                 ASLB
+*                 ASLB
+*                 ASLB
+*      AND AD ORG AND OPT DIRECTIVES.
+*
+*      WRITTEN BY SEPPO VAIJARVI FOR OUTOKUMPU
+*      COMPANY IN DECEMBER 1977
+*
+********************************************************************
+*
+       DSCT DATA SECTION
+*
+BIN    RMB 3 START OF BIN NUMBER(MSB)
+BINE   RMB 1 END   OF BIN NUMBER(LSB)
+BCD    RMB 9 START OF BCD NUMBER(MSD)
+BCDE   RMB 1 END   OF BCD NUMBECLEAR CLR 0,X
+       INX
+       CPX #BCDE+1
+       BNE CLEAR
+       LDAB #(BINE-BIN+1)*8 SHIFT COUNTER
+*
+BEG1   LDX #BCDE START CYCLE
+*
+*      COMPARISON
+*
+BEGIN  LDAA 0,X COMPARE BCD-DIGIT TO 5
+       SUBA #5
+       BMI AT
+       ADDA #8 >=5,ADD 3 TO
+       STAA 0,X ORIGINAL DIGIT
+AT     DEX <5,NEXT DIGIT
+       CPX #BCD-1 END?
+       BNE BEGIN NO
+*
+*      SHIFT BIN AND BCD BYTES 1 BIT LEFT
+*
+       LDX #BINE - BINARY BYTES
+       ASL 0,X
+SH2    CPX #BIN
+       BEQ SH1
+       DEX
+       ROL 0,X
+       BRA SH2
+SH1    LDX #BCDE - BCD BYTES
+BCDSHT LDAA 0,X
+       ROLA
+       BITA #%00010000
+       BEQ BT
+       SEC
+       ANDA #$F
+BT     STAA 0,X
+       DEX
+       CPX #BCD-1
+       BNE BCDSHT
+*
+       DECB END OF CONVERSION?
+       BNE BEG1 NO
+       RTS YES
+       END
+
+

@@ -1,0 +1,208 @@
+
+             NAM    VREACT
+             OPT    LLE=120
+             ORG    $00
+*       AUTHOR: 1/1/79 R. NEY
+*
+******************************************************
+*       THIS PROGRAM WILL TEST THE VISUAL REACTION        *
+*       TIME OF THE USER. THE PROGRAM WILL TYPE OUT       *
+*       A RANDOMLY SELECTED SET OF LETTERS UNTIL AN 'X'   *
+*       IS TYPED. AT THAT TIME THE OUTPUT WILL CEASE AND  *
+*       THE PROGRAM WILL ENTER A TIMING MODE UNTIL THE    *
+*       USER ENTERS AN 'ESC' CHARACTER. AT THIS TIME THE  *
+*       PROGRAM WILL TYPE OUT THE NUMBER OF SECONDS THE   *
+*       USER TOOK TO RECOGNIZE THE 'X' AND RESPOND.       *
+******************************************************
+*
+*
+*       VECTOR TABLE.
+*
+OUTCH   EQU    $F018    EXBUG ROUTINE.
+INCHNP EQU    $F015    EXBUG ROUTINE.
+PDATA   EQU    $F024    EXBUG ROUTINE.
+ACIAS   EQU    $FCF4    ACIA STATUS REGISTER.
+ACIAD   EQU    $FCF5    ACIA DATA REGISTER.
+*
+*       MESSAGES.
+*
+MESS1   FCC    'REACTION TIME TEST.'
+             FCB    $0D,$0A,0,0,0
+             FCC    'THIS PROGRAM WILL OUTPUT A'
+             FCB    $0D,$0A,0,0,0
+             FCC    'STRING OF LETTERS WHICH'
+             FCB    $0D,$0A,0,0,0
+             FCC    /WILL END WITH A LETTER 'X'./
+             FCB    $0D,$0A,0,0,0
+             FCC    /WHEN YOU SEE THE 'X', PRESS/
+             FCB    $0D,$0A,0,0,0
+             FCC    /THE 'ESC' KEY. YOUR VISUAL/
+             FCB    $0D,$0A,0,0,0
+             FCC    'REACTION TIME WILL THEN BE'
+             FCB    $0D,$0A,0,0,0
+             FCC    'PRINTED OUT.'
+             FCB    $0D,$0A
+CRLF     FCB    0,0,$04
+*
+*       CONSTANTS.
+*
+SEED     RMB    2
+LETTER RMB    1
+CONS     FDB    $051F
+*
+MESS2   FCC    'REACTION TIME WAS '
+SECS     RMB    1
+             FCB    $2E
+HNDRD   RMB    1
+TENS     RMB    1
+UNITS   RMB    1
+             FCC    ' SECONDS.'
+             FCB    $0D,$0A,0,0,0
+             FCC    'ANOTHER TRY? Y/N'
+             FCB    $04
+MESS3   FCC    /NOT AN 'ESC'/
+             FCB    $04
+*
+*       ENTER HERE TO BEGIN EXECUTION.
+*
+BEGIN   LDX    #MESS1   THE ADDRESS OF THE FIRST MESSAGE.
+             JSR    PDATA    PRINT OUT THE MESSAGE
+             JMP    START    VECTOR TO THE PROGRAM START.
+*
+*       THIS SECTION OF PROGRAM IS A RANDOM
+*       NUMBER GENERATOR WHICH RETURNS A
+*       VALUE 1<N<32767
+*
+RANDOM LDA A  SEED+1   THE SEED VALUE IS WHATEVER    3
+             LDA B  SEED     IS LEFT IN THE TWO LOCATIONS. 3
+             ASR B           NO COMMENT                    2
+             ROR A           NO COMMENT                    2
+             ASR B           NO COMMENT                    2
+             ROR A           NO COMMENT                    2
+             ASR B           NO COMMENT                    2
+             ROR A           NO COMMENT                    2
+             ASR B           NO COMMENT                    2
+             ROR A           NO COMMENT                    2
+             EOR A  SEED+1   NO COMMENT                    3
+             EOR B  SEED     NO COMMENT                    3
+             STA A  SEED+1   THE SEED IS STORED            4
+             STA B  SEED     FOR THE NEXT PASS.            4
+             TAB             NO COMMENT                    2
+             ASL B           NO COMMENT                    2
+             ASL B           NO COMMENT                    2
+             ASL B           NO COMMENT                    2
+             AND B  #$7F     NO COMMENT                    2
+             EOR B  SEED     NO COMMENT                    3
+             STA B  SEED     NO COMMENT                    4
+             AND B  #$7F     CLEAR THE SIGN BIT            2
+D1         SUB A  CONS+1   DIVIDE THE NUMBER BY HEX 51F  3
+             SBC B  CONS     USE SUCCESSIVE SUBTRACTION    3
+             TST B           SEE IF DIVISION IS COMPLETE.  2
+             BLE    D2       NOT YET ZERO, CONTINUE        4
+             INC    LETTER   NEXT LETTER IN ALPHABET.      6
+             BRA    D1       SUBTRACT AGAIN.               4
+D2         LDA A  LETTER   GET LETTER TO OUTPUT.         3
+             CMP A  #'Z      SEE IF MAYBE BAD LETTER.      2
+             BGT    START    BAD, GET ANOTHER LETTER.      4
+             JSR    OUTCH    OUTPUT THE LETTER.            9
+             CMP A  #'X      TEST FOR AN 'X'               2
+             BEQ    TIMER    IF AN 'X', START COUNTING     4
+START   LDA A  #'A      LOAD AN ASCII 'A'
+             STA A  LETTER   PUT IT IN MEMORY
+*
+*       THIS IS A DELAY LOOP SO THAT THE LETTERS ARE
+*       PRINTED OUT APPROXIMATELY ONE SECOND APART.
+*       FOR A CLOCK RATE OF 1 MEGAHERTZ, THIS LOOP WILL
+*       TAKE AN AVERAGE OF 0.999876 SECONDS TO COMPLETE.
+*
+             LDA A  #$19     OUTER DELAY LOOP CONSTANT.    2
+L1         LDX    #4997    INNER DELAY LOOP CONSTANT.    3
+L2         DEX             DECREMENT THE INNER COUNTER.  4
+             BNE    L2       TEST INNER LOOP.              4
+             DEC A           DECREMENT OUTER LOOP.         2
+             BNE    L1       TEST OUTER LOOP               4
+             BRA    RANDOM   DELAY COMPLETE, CONTINUE.     4
+*
+*       THE TIMER LOOP TO DETERMINE THE REACTION TIME.
+*       EACH PASS THROUGH THE LOOP TAKES ONE MILLISECOND
+*       AT A CLOCK RATE OF ONE MEGAHERTZ. IF THE CLOCK
+*       IS AT A DIFFERENT FREQUENCY, THIS DELAY LOOP AND
+*       THE PRECEDING ONE FOR THE TYPING RATE WILL HAVE
+*       BE ADJUSTED ACCORDINGLY.
+*
+TIMER   LDA A  ACIAD    CLEAR THE RDRF BIT ONCE.
+             LDA A  ACIAS    TIME EATER.
+             LDA A  ACIAD    CLEAR THE SECOND LEVEL.
+             CLR A           CLEAR THE ACCUMULATOR.
+T1         TAB             RESTORE REGISTER              2
+             LDA A  TENS     LSB COUNTER                   3
+             LDX    #$79     LOOP COUNTER CONSTANT.        3
+T2         DEX             DECREMENT THE COUNTER.        4
+             BNE    T2       TEST THE LOOP                 4
+             INC A           INCREMENT THE LSB COUNTER.    2
+             DAA             CORRECT FOR DECIMAL.          2
+             ADC B  #0       INCREMENT MSB IF A CARRY.     2
+             STA A  TENS     TEMPORARY STORAGE.            4
+             TBA             SET UP TO ADJUST B-REGISTER.  2
+             DAA             DECIMAL ADJUST MS BITS.       2
+             LDA B  ACIAS    GET THE STATUS WORD.          4
+             ASR B           GET RDRF BIT IN CARRY.        2
+             BCC    T1       CARRY NOT SET, CONTINUE.      4
+             LDA B  ACIAD    GET THE DATA WORD FROM ACIA.
+             AND B  #$7F     MASK OFF THE PARITY BIT.
+             CMP B  #$1B     CHECK FOR AN 'ESC'
+             BNE    ERR      SOMEBODY SCREWED UP.
+*
+*       COMPOSE THE OUTPUT MESSAGE.
+*
+             TAB
+             AND A  #$0F     MASK FOR THE LSB'S.
+             ADD A  #$30     MAKE AN ASCII NUMBER.
+             STA A  HNDRD    PUT IT IN OUTPUT FIELD.
+*
+             CLC
+             ROR B           MOVE MSB'S TO B0 TO B3.
+             ASR B
+             ASR B
+             ASR B
+             ADD B  #$30     MAKE AN ASCII NUMBER.
+             STA B  SECS     PUT IN OUTPUT FIELD.
+*
+             LDA A  TENS     GET NEXT WORD TO CONVERT.
+             TAB             FOR NEXT DIGIT.
+             AND A  #$0F     MASK OFF MS BITS.
+             ADD A  #$30     MAKE AN ASCII NUMBER.
+             STA A  UNITS    STORE IN OUTPUT FIELD.
+*
+             CLC
+             ROR B           CLEAR BIT 7 OF REG B.
+             ASR B
+             ASR B
+             ASR B
+             ADD B  #$30     MAKE AN ASCII NUMBER.
+             STA B  TENS     STORE IN OUTPUT FIELD.
+*
+*       OUTPUT THE MESSAGE.
+*
+             LDX    #MESS2
+             JSR    PDATA
+*
+*       CHECK FOR Y OR N.
+*
+             JSR    INCHNP
+             CMP A  #'Y
+             BNE    *-1      DEAD END LOOP.
+             LDX    #CRLF    OUTPUT A LINE FEED.
+             JSR    PDATA    GO TO EXBUG ROUTINE.
+             JMP    START    GO BACK FOR NEW RUN.
+*
+*       HERE TO PRINT AN ERROR MESSAGE.
+*
+ERR       LDX    #MESS3   GET ERROR MESSAGE ADDRESS.
+             JSR    PDATA    EXBUG ROUTINE.
+             JMP    START    RESTART WHOLE THING.
+*
+             END
+
+
+

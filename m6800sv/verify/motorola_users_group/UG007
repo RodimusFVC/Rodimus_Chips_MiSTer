@@ -1,0 +1,54 @@
+
+       NAM HISPDMUP
+*      DOUBLE PRECISION UNSIGNED BINARY
+*      MULTIPLICATION
+*      (PH,PL) * (QH,QL) --INTO-- (A,B,QH,QL)
+*       *  *      *  *
+*       *  *      *****ANYWHERE IN READ/WRITE
+*       *  *           MEMORY
+*       *  *
+*       *****IN MEMORY WITHIN
+*            ADDRESS RANGE 0 TO 255.
+*
+*      NOT REENTRANT CODE
+*
+*      SOURCE INSTRUCTINS:  14
+*      PROGRAM:             28 BYTES
+*      DATA AND SCRATCH:     4 BYTES
+*      RUNNING TIME:
+*         MINIMUM:         467  CYCLES
+*         MAXIMUM:         563  CYCLES
+*
+*      BOTH OPERANDS INITIALLY IN MEMORY
+*      WITHIN ADDRESS RANGE 0 THRU 255.
+*
+*      PRODUCT RETAINED IN REGISTES
+*      "A" (MOST SIGNIFICANT BYTE) AND
+*      "B" (2ND MOST SIGNIFICANT BYTE)
+*      AND IN MEMORYLOCATINS INITIALLY
+*      OCCUPIED BY THE MULTIPLIER (QH AND QL).
+*
+       ORG 0
+PH     RMB 1
+PL     RMB 1
+QH     RMB 1
+QL     RMB 1
+       SPC 2
+       ORG $100
+       SPC 2
+       LDX #16
+       CLRA
+       CLRB
+       ROR QH
+       ROR QL
+NXT    BCC ROTAT
+       ADDB PL
+       ADCA PH
+ROTAT  ROR A
+       RORB
+       ROR QH
+       ROR QL
+       DEX
+       BNE NXT
+       END
+

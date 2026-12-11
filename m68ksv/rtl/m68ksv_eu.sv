@@ -44,6 +44,11 @@ module m68ksv_eu #(
     output logic        rsto,         // RESET instruction drives RESET_n
     output logic        halted,
     output logic        stopped,
+    // FD1094 execution events (2026-11-26; see the block at the end): one-clk strobes, cmp_reg / cmp_imm valid with ev_cmp
+    output logic        ev_cmp,
+    output logic  [2:0] cmp_reg,
+    output logic [31:0] cmp_imm,
+    output logic        ev_rte,
     // debug / harness
     output logic        dbg_fin,      // instruction boundary (with e0)
     output logic [10:0] dbg_upc,
@@ -2637,5 +2642,30 @@ assign dbg_upc = upc;
 assign dbg_sr  = sr;
 assign dbg_ir  = ir;
 assign dbg_irc = irc;
+
+// ------------------------------------------------------------------------------------------------ FD1094 events
+// 2026-11-26 (owner Option A): the two execution events an FD1094 decrypt stage needs, read off the micro-sequencer.
+// No microcode change (the generator only names the word IMML_3: package UE*_CMPL / UE*_RTE; ROM contents identical).
+//   ev_cmp: the e0 that starts IMML_3 - the read after a long immediate's low word (MAME o#w1, micro-address 2b9) -
+//           while the instruction is CMPI.L #imm,Dn (IR 0C80-0C87).
+//   ev_rte: the e0 that starts the RTE routine from a dispatch (MAME rtr1, 12a); fin_q: the 68020 re-enters RTE20 after a
+//           throwaway frame, which is still the same RTE.
+// Both strobes come one clk after that e0, before the cycle's address (the BIU takes it at e1). An interrupt, trace,
+// privilege, illegal or group-0 dispatch never reaches these words, so an opcode that is prefetched but not executed
+// gives no event. The opcode tested is ir_nx (above: the IR of the micro-word starting at this e0 - a dispatch loads IR
+// at the same edge). cmp_reg = n of Dn, cmp_imm = {IM high word (the immediate's high word, IMML word 1), IRC (its low
+// word)} = MAME's (dt & ffff0000) | dbin; both registers hold until well after the strobe. The top masks the strobes
+// during reset (m68ksv.sv).
+localparam logic [10:0] UE_CMPL = IS020 ? UE20_CMPL : IS010 ? UE10_CMPL : UE0_CMPL;
+localparam logic [10:0] UE_RTE  = IS020 ? UE20_RTE  : IS010 ? UE10_RTE  : UE0_RTE;
+logic ev_cmp_q, ev_rte_q;
+always_ff @(posedge clk) begin
+    ev_cmp_q <= !rst && !tl && e0 && (ua_r == UE_CMPL) && (ir_nx[15:3] == 13'h0190);
+    ev_rte_q <= !rst && !tl && e0 && fin_q && (ua_r == UE_RTE) && (ir_nx == 16'h4e73);
+end
+assign ev_cmp  = ev_cmp_q;
+assign cmp_reg = ir[2:0];
+assign cmp_imm = {im[31:16], irc};
+assign ev_rte  = ev_rte_q;
 
 endmodule

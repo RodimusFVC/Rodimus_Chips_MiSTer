@@ -1,0 +1,729 @@
+
+
+
+       NAM FILETX
+*           KIM CZAKO,DON KORTE
+*           AC SPARK PLUG, GMC
+*           12-12-77, REV. 01
+*      
+*           HARDWARE REQUIRED:
+*           --EXORCISER
+*           --EXORDISK
+*           --MDOS 2.01
+*           --ACIA DATA LINK @ $EF00,EF01
+*           --56K OF MEMORY (0-E000)
+*
+       ORG $2200
+*SETUP I/O
+       LDS #$FF7F  EXBUG RAM
+       LDAA #$13
+       STAA SACIAS
+       LDAA #$11
+       STAA SACIAS
+       LDX #MS1
+       JSR PDATA
+       JMP CONT
+MS1    FCC /TRANSFER MONITOR HERE/
+       FCB $D,$A,$4
+       SPC 1
+*LOG   ON
+CONT   LDX #LOGON
+       JSR SPDATA
+MORE   JSR SINCH
+       ANDA #$7F
+       CMPA #'!  DONE LOGON
+       BEQ MORE1  YES
+       JSR OCHAR
+       BRA MORE  NEXT
+MORE1  LDX #ESCE
+       JSR SPDATA
+MORE2  JSR SINCH
+       ANDA #$7F
+       CMPA #'!
+       BNE MORE2
+       SPC 1
+*PROMPT
+PROMPT JSR CRLF
+       LDAA #'/
+       JSR OCHAR
+       SPC 1
+*INPUT COMMAND STRING
+       LDX #INBUF
+       STX INBPTR
+MBUF   JSR ECHO
+       ANDA #$7F
+       CMPA #$8
+       BNE NEXT  NOT BACKSPACE
+       DEX
+       STX INBPTR
+       BRA MBUF
+NEXT   STAA X
+       INX
+       STX INBPTR
+       CMPA #$D  CR?
+       BNE MBUF  NO
+       LDAA #$A   LF
+       JSR OCHAR
+       SPC 1
+*PROCESSBUFFER
+       LDX #INBUF
+       LDAA X
+       CMPA #'L
+       BEQ LOG
+       CMPA #'M  MX
+       BEQ MX
+       CMPA #'X  XM
+       BEQ XMIC
+       CMPA #'T  TERMINATE?
+       BEQ TERM
+       LDX #INERR
+       JSR PDATA
+       JMP PROMPT
+LOG    JMP CONT  LOGON
+XMIC   JMP XM
+TERM   JMP TERMNT
+       SPC 1
+*PROCESSMICRO TO X560
+MX     INX
+       STX INBPTR
+       LDAA #1  SET TXDIR
+       STAA TXDIR
+       STX PFPKT
+       LDX #IOCLUN
+       STX PFPKT+2  SETUP PTR
+       LDX #PFPKT  SET UP PTR
+       SWI
+       FCB $1D  .PFNAM
+       TSTB
+       BEQ MXOK  FILENAME OK
+PRCMES LDX #GMES
+       JSR PDATA 
+       JMP PROMPT RESTART
+       SPC 1
+*BUILD COPY MESSAGE
+MXOK   LDX INBPTR
+TAG    INX
+       LDAA X
+       CMPA #'   SPACE?
+       BNE TAG
+       INX 
+       STX INBPTR
+       LDAA X
+       CMPA #'T
+       BEQ TO  TO FILE
+       CMPA #'O  OVER FILE
+       BEQ OVER
+IMPFMT LDX #IMPFRM  IMPROPER FORMAT
+       JSR PDATA
+       JMP PROMPT  RESTART
+TO     STS STACK  SAVE S
+       LDS #COPYTO-1  GET PTR
+       BRA STIL
+OVER   STS STACK
+       LDS #COPYOV-1
+STIL   LDX #XERBUF
+STILL  PULA  
+       STAA X
+       INX
+       CMPA #4
+       BNE STILL NOT DONE
+       DEX 
+       STX XERPTR
+       SPC 1
+*GET   X560 NAME
+       LDX INBPTR
+SEARCH LDAA X
+       CMPA #'    SPACE
+       BEQ LDNAM
+       CMPA #$D  CR?
+       BEQ IMPFMT
+       INX
+       BRA SEARCH  CONTINUE
+LDNAM  STX INBPTR
+       LDS INBPTR
+       LDX XERPTR
+SMORE  PULA
+
+       LDS INBPTR
+       LDX #XERBUF
+       LDAA #'C   START MESSAGE
+       STAA X
+       LDAA #' 
+       INX
+       STAA X
+MORE8  PULA  START FILENAME
+       
+       SWI   .PFNAM
+       FCB $1D
+       TSTB
+       BEQ XMOK
+       JMP PRCMES  NO GOOD
+XMOK   NOP
+       SPC 1
+*      EX-----------------------------------------------
+*      FIND DIRECTION OF TRANSFER
+*---------------------------------------------------
+OPNIT  LDAA TXDIR GET TRANSFER DIR PTR
+       BNE READFL
+       JMP WRITX XEROX TO FILE
+*----------------------------------------------------
+*      MDOS GOES TO XEROX
+*---------------------------------------------------
+READFL LDAA #$01
+       ORAA IOCDTT
+       STAA IOCDTT
+       LDX #DABUF
+       STX IOCDBS
+       LDX #BUFND
+       STX IOCDBE
+       LDAA #$05
+       STAA IOCFDF
+       CLR IOCFDF+1
+       CLR IOCSBP
+       CLR IOCSBP+1
+       LDX #SECBUF
+       STX IOCSBS
+       LDX #SECBFE
+       STX IOCSBE
+       LDX #IOCSTA
+       SWI
+       FCB $02 .OPEN
+       TST IOCSTA
+       BNE DOSERR
+*----READTHE LINES--------------------------------------
+       LDX #XERBUF
+       JSR SPDATA SEND THE "COPY" MESSAGE
+       SPC 1
+*IS    X560 FILNAM BAD
+       CLRB
+INAG   JSR SINCH
+       CMPA #$60
+       BHI INAG
+       CMPA #$19
+       BLS INAG  PRINTABLE CHAR
+       TSTB
+       BNE ECHOX
+       CMPA #'.   GOOD?
+       BEQ OKFLNM
+       INCB
+ECHOX  JSR OCHAR
+       CMPA #'!  560 DONE?
+       BNE INAG  NO
+       JMP PROMPT YES
+       SPC 1
+*OUTPUTTRANSFER BEGIN
+OKFLNM LDX #TRSTRT
+       JSR PDATA  SEND START MSG
+       CLR LNCNT
+       CLR LNCNT+1
+       LDX #NUMLN
+       JSR PDATA
+       JMP OKFLN
+       SPC 1
+*----WAITFOR PROMPT----------------------------------
+READLN JSR SINCH "." IS THE PROMPT
+       CMPA #'.
+       BNE READLN XEROX ISN'T READY
+*----SENDTHE LINE COUNT----------------------------
+OKFLN  LDX #BKSP
+       JSR PDATA1
+       LDAA LNCNT
+       LDAB LNCNT+1
+       LDX #CHARS
+       JSR CVBTD
+       LDX #CHARS
+       JSR PDATA1
+*----GETTHE RECORD------------------------------
+       LDX #IOCSTA
+       SWI 
+       FCB $04 .GETRC
+       LDAA #$09 
+       CMPA IOCSTA 
+       BEQ QUIT END OF FILE REACHED
+       TST IOCSTA
+       BNE DOSER
+*----SENDIT TO THE XEROX-------------------------------
+       LDX #DABUF
+NXTCHR LDAA 0,X
+       JSR SOCHAR 
+       CMPA #$0D END OF LINE???
+       BEQ CRTN YES
+       INX
+       BRA NXTCHR
+CRTN   LDX LNCNT
+       INX
+       STX LNCNT
+       JMP READLN
+*----TERMINATETHE TRANSFER---------------------------------
+QUIT   LDAA #$1B SEND ESC
+       JSR SOCHAR
+       LDAA #'F THEN F
+       JSR SOCHAR TO SAY EOF
+       LDAA #$0D
+       JSR SOCHAR
+*WAIT  FOR !
+MORE4  JSR SINCH
+       CMPA #'!
+       BNE MORE4
+DONFL  LDX #IOCSTA
+       SWI
+       FCB $03 .CLOSE
+       TST IOCSTA
+       BNE DOSER
+       LDX #IOCSTA
+       SWI
+       FCB $01 .RELES
+       TST IOCSTA
+       BNE DOSER
+       LDX #TRCOMP
+       JSR PDATA
+       JMP PROMPT
+DOSER  JMP DOSERR
+OUT    LDX #CNTRL
+       JSR PDATA
+       JMP PROMPT
+CNTRL  FCC /CONTROL REGAINED/
+       FDB $0D0A
+       FCC /GO AHEAD/
+       FCB $04
+TRCOMP FCC /TRANSFER COMPLETE/
+       FCB $04
+TRSTRT FCC /TRANSFER STARTED/
+       FCB $04
+NUMLN  FCC /LINES TRANSFERRED:      /
+       FCB $04
+NUMCHR FCC /CHARS TRANSFERRED:      /
+       FCB 4
+BIGEE  FCC /FILE TO BIG! TRY SEGMENTING/
+       FCB 4
+LNCNT  RMB 2
+CHARS  RMB 5
+ENDCH  FCB $04
+BKSP   FDB $0808
+       FDB $0808
+       FDB $0804
+       SPC 1
+*START TRANSFER TO BUFFER
+WRITX  LDX #0
+       STX LNCNT
+       CLR CRFLG
+       LDX #TRSTRT
+       JSR PDATA
+       LDX #XERBUF
+       JSR SPDATA  SEND COPY TO X560
+       SPC 1
+*FILL  MEMORY BUFFER FROM XEROX
+       LDX #$3000  BEG. BUFFER
+FRTCHR JSR SINCH
+       CMPA #$60  IGNORE FIRST
+       BHI FRTCHR  CR-LF
+       CMPA #$A
+       BLS FRTCHR
+       CMPA #$D   CR?
+       BEQ FRTCHR
+       JMP ANCH
+ANCHR  JSR SINCH  GET X CHAR
+       CMPA #$60
+       BHI ANCHR  NOT PRINTABLE
+       CMPA #$A
+       BLS ANCHR  NOT PRINTABLE
+ANCH   LDAB CRFLG  GET CR FLAG
+       BNE EXCLAM !
+CRETN  CMPA #$0D  IS CR?
+       BNE STRCHR  NO
+       INC CRFLG  SET CR FLAG
+       LDAB LNCNT+1
+       ADDB #1
+       STAB LNCNT+1
+       BCC STRCHR  NO CARRY
+       INC LNCNT
+STRCHR STAA X  STORE CHAR
+       INX  ADV PTR
+       CPX #$E000  FILE TO BIG?
+       BEQ TOBIG
+       JMP ANCHR  NO, NEXT
+EXCLAM CMPA #'!  TRANSFER DONE?
+       BNE RESTFG  NO
+       STAA X
+       JMP WRITFL  YES, WRITE TO DISK
+RESTFG CLR CRFLG  CLEAR CR FLAG
+       JMP CRETN  CHECK CHAR FOR CR
+TOBIG  LDX #BIGEE
+       JSR PDATA
+       JMP PROMPT
+       SPC 1
+*IF    ONE LINE, X560 MESSAGE
+WRITFL STX XSTOR  SAVE CHR COUNT
+       STX INBPTR  SAVE FOR CRT OUTPUT
+       LDX LNCNT
+       CPX #3
+       BNE WRTDSK
+       LDX #XERBUF
+       JSR PDATA
+       LDX #$3000  FIND CR?
+FINDCR LDAA X
+       INX
+       CMPA #$D  CR?
+       BNE FINDCR
+       LDAA #4
+       STX XSTOR
+       DEX
+       STAA X  SET EOT
+       LDX #$3000
+       JSR PDATA  ONLY ONE LINE
+       LDX XSTOR
+FINCR2 LDAA X
+       INX 
+       CMPA #$D   CR?
+       BNE FINCR2
+       LDAA #4
+       DEX
+       STAA X
+       LDX XSTOR  PRINT NEXT LINE
+       JSR PDATA
+       JMP PROMPT  PRINT IT, PROMPT
+       SPC 1
+*WRITE TO DISK
+WRTDSK LDAA #2
+       ORAA IOCDTT
+       STAA IOCDTT
+       LDX #DABUF
+       STX IOCDBS
+       LDX #BUFND
+       STX IOCDBE
+       LDAA #$05
+       STAA IOCFDF
+       CLR IOCFDF+1
+       CLR IOCSBP
+       CLR IOCSBP+1
+       LDX #SECBUF
+       STX IOCSBS
+       LDX #SECBFE
+       STX IOCSBE
+       LDX #IOCSTA
+       SWI
+       FCB $02 .OPEN
+       TST IOCSTA
+       BEQ WRTRC
+MORERR LDX #IOCSTA
+       SWI 
+       FCB $20   .MDERR
+       JMP DONFL
+       SPC 1
+*OUTPUTRECORDS
+WRTRC  LDX #$3000
+       STX XST1  SET BEGIN
+       LDX LNCNT
+       STX XERPTR  SAVE FOR CRT OUTPUT
+ANREC  LDX XST1
+       STX IOCDBS  SET PTR
+FINCR3 LDAA X
+       CMPA #$D   CR?
+       BEQ WRTST
+       INX
+       BRA FINCR3
+WRTST  STX IOCDBE  SET END
+       INX 
+       STX XST1  PTR NEXT REC.
+       LDX #IOCSTA
+       SWI
+       FCB 5   .PUTRC
+       TSTB
+       BNE MORERR
+       LDX LNCNT  GET #REC
+       DEX
+       STX LNCNT
+       CPX #1
+       BNE ANREC  CONTINUE
+       SPC 1
+*OUTPUTLINES-CHARS TXFRD
+       LDX #NUMLN
+       JSR PDATA
+       LDX #CHARS
+       LDAA XERPTR
+       LDAB XERPTR+1  GET #LINES
+       JSR CVBTD
+       LDX #CHARS
+       JSR PDATA1  OUTPUT
+       LDX #NUMCHR
+       JSR PDATA
+       LDX #CHARS
+       LDAA INBPTR
+       LDAB INBPTR+1
+       SUBA #$30  COMPUTE CHARS
+       JSR CVBTD
+       LDX #CHARS
+       JSR PDATA1  OUTPUT
+       JMP DONFL
+TERMNT LDX #BYE
+       JSR SPDATA
+       SWI
+       FCB $3F  .BOOT
+CRFLG  RMB 1  CRTN FLAG
+TXDIR  RMB 1
+XERBUF RMB 40  BUFFER TO XEROX
+XERPTR RMB 2  PTR
+INBPTR RMB 2  PTR
+STACK  RMB 2 SAVE STACK
+CNT    RMB 1
+XSTOR  RMB 2
+XST1   RMB 2
+INBUF  RMB 40
+*      UNIFIED IO CONTROL BLOCK
+IOCSTA RMB 1
+IOCDTT RMB 1
+IOCDBP RMB 2
+IOCDBS RMB 2
+IOCDBE RMB 2
+IOCGDW RMB 2
+IOCLUN RMB 1
+IOCMLS RMB 2
+IOCSDW RMB 2
+IOCSLS RMB 2
+IOCLSN RMB 2
+IOCEOF RMB 2
+IOCRIB RMB 2
+IOCFDF RMB 4
+IOCDEN RMB 2
+IOCSBP RMB 2
+IOCSBS RMB 2
+IOCSBE RMB 2
+IOCSBI RMB 2
+*INSTRUCTIONPACKET
+PFPKT  RMB 4 
+*      DATA BUFFER
+DABUF  RMB 80
+BUFND  RMB 1
+SECBUF RMB 127
+SECBFE RMB 1
+**************************************************
+*
+*      GENERAL I/O PACKAGE FOR M6800
+*
+*      CONTAINS INCH;   INPUTS A SINGLE CHARACTER
+*               ECHO;   INPUTS A SINGLE CHAR + ECHOS IT
+*               OCHAR;  OUTPUTS A SINGLE CHARACTER
+*               OUTCH;  OUTPUTS A SINGLE CHAR + NULLS IF CR
+*               CRLF;   OUTPUTS A CRLF + NULLS
+*               PDATA;  OUTPUTS A CHARACTER STRING
+*
+*      INTERNAL REP; PARITY STRIPPED
+*      EXTERNAL REP; PARITY STRIPPED
+*      
+**************************************************
+*
+ACIASI EQU $FCF4
+ACIADI EQU $FCF5
+*************************
+*      SUBROUTINE INCH
+*************************
+INCH   LDAA ACIASI
+       BITA #$01
+       BEQ INCH
+INRDY  LDAA ACIADI     INPUT CHAR.
+       RTS
+*************************
+*      SUBROUTINE ECHO
+*************************
+ECHO   LDAA ACIASI
+       BITA #$01
+       BEQ ECHO
+ECHRDY LDAA ACIADI
+       JSR OCHAR
+       RTS
+*************************
+*      SUBROUTINE OCHAR
+*************************
+OCHAR  PSHB
+OCHAR1 LDAB ACIASI
+       BITB #2
+       BEQ OCHAR1
+       STAA ACIADI
+       PULB
+       RTS
+*************************
+*      SUBROUTINE OUTCH
+*************************
+OUTCH  PSHB     SAVE-B
+OUTCH1 LDAB ACIASI
+       BITB #2
+       BEQ OUTCH1     TRANSMIT NOT READY
+       STAA ACIADI     OUTPUT CHAR.
+       CMPA #$D
+       BNE OUTCH9     NOT CR
+       LDAB #4
+OUTCH7 PSHA
+       LDAA #0     NULL
+       BSR OCHAR     OUTPUT CHAR.
+       PULA
+       DECB
+       BNE OUTCH7     MORE NULLS
+OUTCH9 PULB
+       RTS
+*************************
+*      SUBROUTINE PDATA
+*************************
+PDATA  BSR CRLF     PRINT CRLF
+PDATA1 LDAA X
+       CMPA #4
+       BEQ PDATA9     STOP ON EOT(04)
+       BSR OUTCH     OUTPUT CHAR
+       INX
+       BRA PDATA1
+PDATA9 RTS
+*************************
+*      SUBROUTINE CRLF
+*************************
+CRLF   LDAA #$A     PRINT LF,CR NULL
+       BSR OUTCH
+PCR    LDAA #$D     PRINT CR NULL
+       BSR OUTCH
+       LDAA #0
+       BSR OUTCH
+       RTS
+**************************************************
+*      END OF GENERAL I/O PACKAGE
+**************************************************
+*
+*      SPECIAL IO REQUIRES INITIALIZATION AS FOLLOWS:
+*
+*          LDAA #$13  RESET THE ACIA
+*          STAA SACIAS
+*          LDAA #$11  SETUP FOR OPERATION
+*          STAA SACIAS
+*
+**************************************************
+*
+*      SPECIAL I/O PACKAGE FOR M6800
+*
+*      CONTAINS SINCH;   INPUTS A SINGLE CHARACTER
+*               SECHO:   INPUT + ECHO ONE CHARACTER
+*               SOCHAR;  OUTPUTS A SINGLE CHARACTER
+*               SOUTCH;  OUTPUTS A SINGLE CHARACTER 
+*                             + NULLS IF CR
+*               SPDATA;  OUTPUTS A CHARACTER STRING
+*               SCRLF;   OUTPUTS CRLF
+*
+*      INTERNAL REP; PARITY STRIPPED
+*      EXTERNAL REP; PARITY ASSERTED
+*
+**************************************************
+*
+SACIAS EQU $EF00
+SACIAD EQU $EF******
+SINCH  LDAA SACIAS
+       BITA #$01
+       BEQ SINCH WAIT
+SINRDY LDAA SACIAD INPUT CHAR
+       ANDA #$7F MASK PARITY
+       RTS
+*************************
+*      SUBROUTINE SOCHAR
+*************************
+SOCHAR PSHB
+SOCH1  LDAB SACIAS
+       BITB #2
+       BEQ SOCH1
+       PSHA
+       ORAA #$80
+       STAA SACIAD
+       PULA
+       PULB
+       RTS
+*************************
+*      SUBROUTINE SOUTCH
+*************************
+SOUTCH PSHB     SAVE-B
+SOTCH  LDAB SACIAS
+       BITB #2
+       BEQ SOTCH     TRANSMIT NOT READY
+       STAA SACIAD     OUTPUT CHAR.
+       CMPA #$D
+       BNE SOUT9     NOT CR
+       LDAB #4
+SOUT7  PSHA
+       LDAA #0     NULL
+       BSR SOCHAR     OUTPUT CHAR.
+       PULA
+       DECB
+       BNE SOUT7     MORE NULLS
+SOUT9  PULB
+       RTS
+*************************
+*      SUBROUTINE SPDATA
+*************************
+SPDATA LDAA X
+       CMPA #4
+       BEQ SPDA9     STOP ON EOT(04)
+       BSR SOUTCH     OUTPUT CHAR
+       INX
+       BRA SPDATA
+SPDA9  RTS
+*************************
+*      SUBROUTINE SCRLF
+*************************
+SCRLF  LDAA #$A     PRINT LF,CR NULL
+       BSR SOCHAR
+SPCR   LDAA #$D     PRINT CR 
+       BSR SOCHAR 
+       RTS
+       SPC 1
+*BINARYTO ASCII
+CVBTD  STX SAVEX
+       LDX #K10K
+CVDEC1 CLR SAVEA
+CVDEC2 SUBB 1,X
+       SBCA 0,X
+       BCS CVDEC5
+       INC SAVEA
+       BRA CVDEC2
+CVDEC5 ADDB 1,X
+       ADCA 0,X
+       PSHA
+       STX SAVEX1
+       LDX SAVEX
+       LDAA SAVEA
+       ADDA #$30
+       STAA 0,X
+       PULA
+       INX
+       STX SAVEX
+       LDX SAVEX1
+       INX
+       INX
+       CPX #K10K+10
+       BNE CVDEC1
+       RTS
+*CONSTANTS
+K10K   FDB 10000
+       FDB 1000
+       FDB 100
+       FDB 10
+       FDB 1
+SAVEA  RMB 1
+SAVEX  RMB 2
+SAVEX1 RMB 2
+**************************************************
+*      END OF SPECIAL I/O PACKAGE
+**************************************************
+       SPC 1
+*MESSAGES
+GMES   FCC /UNABLE TO PROCESS FILENAME.SX:DR/
+       FCB 4
+COPYTO FCC /COPY ME TO /
+       FCB 4
+COPYOV FCC /COPY ME OVER /
+       FCB 4
+IMPFRM FCC /IMPROPER FILE FORMAT/  
+       FCB 4
+INERR   FCC /ERROR ON COMMAND INPUT/
+       FCB 4
+LOGON  FCC /ACCT #/ PUT ACCOUNT NUMBER HERE!
+       FDB $0D04
+ESCE   FCB $1B,$45,$D,$4
+BYE    FCC /BYE/
+       FCB $D,$4
+TOME   FCC ?TO ME?
+       FCB $D,$4
+       END
+

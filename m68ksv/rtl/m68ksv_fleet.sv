@@ -1,9 +1,10 @@
 // Copyright (C) 2026 Rodimus
-// m68ksv on the proposed master bus type (fleet_types.svh): 68000, 68008 / 68008FN (8-bit bus: o.a[0] = A0, o.ds_n),
+// m68ksv on the fleet master bus type (chip_pool_pkg::m68k_i_t / m68k_o_t): 68000, 68008 / 68008FN (8-bit bus: o.a[0] = A0, o.ds_n),
 // 68EC000 (i.mode sampled at reset; 8-bit mode as the 68008, with A0 / DS also on o.uds_n / o.lds_n), 68010 (as the
 // 68000), 68020 / 68EC020 (CPU = 68020 / 68021: o.a = A31-A0 (EC020: A23-A0), o.d / i.d 32 bits, o.ds_n, o.siz,
 // i.dsack_n / i.sterm_n / i.avec_n / i.cdis_n; i.dtack_n / i.vpa_n unused). Fields are assigned one by one (Quartus 17:
-// no whole-struct outputs driven from a sub-instance).
+// no whole-struct outputs driven from a sub-instance). o.ev_cmp / o.cmp_reg / o.cmp_imm / o.ev_rte: the FD1094 execution
+// events (m68ksv README "FD1094 events"); a core without an FD1094 leaves them unused (Quartus trims them).
 
 module m68ksv_fleet #(
     parameter int CPU = 68000,
@@ -12,8 +13,8 @@ module m68ksv_fleet #(
     input  logic    clk,
     input  logic    cen_p,
     input  logic    cen_n,
-    input  m68ksv_fleet_pkg::m68k_i_t i,
-    output m68ksv_fleet_pkg::m68k_o_t o
+    input  chip_pool_pkg::m68k_i_t i,
+    output chip_pool_pkg::m68k_o_t o
 );
 
 logic [23:1] a;
@@ -23,6 +24,9 @@ logic  [2:0] fc;
 logic [31:0] a32, d32_o;
 logic  [1:0] siz;
 logic        rmc_n, ecs_n, ocs_n, dben_n, ipend_n;
+logic        ev_cmp, ev_rte;
+logic  [2:0] cmp_reg;
+logic [31:0] cmp_imm;
 localparam bit IS020 = (CPU == 68020) || (CPU == 68021);
 
 m68ksv #(.CPU(CPU), .RES(RES)) cpu (
@@ -33,7 +37,7 @@ m68ksv #(.CPU(CPU), .RES(RES)) cpu (
     .dbg_irc(), .dbg_ra(5'd0), .dbg_rd(), .dbg_vbr(), .dbg_sfc(), .dbg_dfc(),
     .A32(a32), .D32_i(i.d), .D32_o(d32_o), .SIZ(siz), .DSACK_n(i.dsack_n), .STERM_n(i.sterm_n), .AVEC_n(i.avec_n),
     .CDIS_n(i.cdis_n), .RMC_n(rmc_n), .ECS_n(ecs_n), .OCS_n(ocs_n), .DBEN_n(dben_n), .IPEND_n(ipend_n), .dbg_cacr(),
-    .dbg_caar()
+    .dbg_caar(), .ev_cmp(ev_cmp), .cmp_reg(cmp_reg), .cmp_imm(cmp_imm), .ev_rte(ev_rte)
 );
 
 assign o.a       = IS020 ? a32 : {8'd0, a, a0};
@@ -56,5 +60,9 @@ assign o.e       = e;
 assign o.bg_n    = bg_n;
 assign o.halt_n  = halt_n;
 assign o.reset_n = reset_n;
+assign o.ev_cmp  = ev_cmp;
+assign o.cmp_reg = cmp_reg;
+assign o.cmp_imm = cmp_imm;
+assign o.ev_rte  = ev_rte;
 
 endmodule

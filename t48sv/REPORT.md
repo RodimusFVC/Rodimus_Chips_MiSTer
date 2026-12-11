@@ -33,7 +33,7 @@ rtl/t48sv_t8039_notri_extrom.sv the fleet top (drop-in for t8039_notri_extrom)
 rtl/t48sv_system.sv             t48sv_t8039/8048/8049/8050_notri, t8041/8041a/8042ah_notri, t8021/8022_notri, t8050_wb
 rtl/t48sv_tri.sv                pin-level tri-state tops t48sv_t8039/8048/8041/8041a/8042ah/8021/8022
 rtl/t48sv_t8243.sv              t48sv_t8243_core / _sync_notri / _async_notri / t8243
-rtl/t48sv_mcs48_pool.sv         wrapper on chip_pool_pkg::mcs48_i_t / mcs48_o_t (not in t48sv_all.sv)
+rtl/t48sv_mcs48_pool.sv         wrapper on chip_pool_pkg::mcs48_i_t / mcs48_o_t, prog_n included (not in t48sv_all.sv)
 rtl/t48sv_all.sv                everything above except the pool wrapper, one file for Quartus
 rtl/t48sv_lint.vlt, files.f     lint waivers, file list
 verify/                         all harnesses and scripts, see verify/README.md
@@ -365,6 +365,14 @@ harness taps; PSW ignores data bit 3 as in T48; RAM/ROM use low address bits), U
 `RAMSTYLE` (consumed by the synthesis attribute only), SYNCASYNCNET in the 8243 (CS is an
 asynchronous preset in T48). `verify/lint/q17_check.py` (Quartus 17 rule scan) and
 `declare_before_use.py`: 0 findings.
+
+Pool wrapper `prog_n` (2026-11-26, md5 3eea1d15 -> 0e70911e): `mcs48_o_t` gained `prog_n` in the master
+`chip_pool_pkg` (field added, nothing else changed) and the wrapper connects `prog_n_o` to it; the rest of `rtl/` is
+unchanged (same md5s). Checked on the laptop (Verilator 4.204; GHDL / yosys not installed, so §2-§6 were not rerun:
+none of them covers the wrapper): lint as above 0 warnings; a lockstep bench (random programs with MOVD / ANLD /
+ORLD mixed in, random ports / INT / T0 / T1 / resets, `xtal_en` every clock or 1 in 3, 8 seeds x 2 M clocks per
+`RAM_AW` 6 / 7 / 8) compared the new wrapper with the old one (every old field) and with `t48sv_t8039_notri_extrom`
+instanced directly (every field + `prog_n` = `prog_n_o`): 48 M clocks, 632,681 `prog_n` edges, 0 mismatches.
 
 ## 8. Synthesis (yosys 0.33 `synth_intel_alm -family cyclonev -noiopad -nobram`)
 

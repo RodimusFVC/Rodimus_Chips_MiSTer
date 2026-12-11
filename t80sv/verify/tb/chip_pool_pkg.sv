@@ -372,7 +372,11 @@ typedef struct packed {
     logic        nmi_n;
     logic        i8080;
     logic        i8085;
-    logic  [7:0] rim_d;
+    logic  [7:0] rim_d;                 // bit 7 = 8085 SID; bits 6:0 unused (RIM returns the interrupt state)
+    logic        rst55;                 // 8085 interrupt pins, active high (i8085 only); a core without them ties 0
+    logic        rst65;
+    logic        rst75;
+    logic        trap;
     logic  [7:0] di;
 } z80pa85_i_t;
 

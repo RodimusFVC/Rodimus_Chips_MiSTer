@@ -1,0 +1,232 @@
+
+
+
+
+       NAM BTOB
+       OPT REL,LLE=120
+       TTL INTEGER AND FRACTION BCD TO BINARY CONVERSIONS
+*           WRITTEN BY ROBERT L. HARRIS
+*                      MICRO PROGRAMS INC.
+*                      43 WILSON PLACE
+*                      FREEPORT, NY 11520
+*
+*           SEPTEMBER 1, 1978
+*
+*       THIS PROGRAM CONTAINS FOUR SUBROUTINES
+*       FOR CONVERTING FROM PACKED BCD TO BINARY
+*       AND VICE-VERSA.  TWO OF THE ROUTINES
+*       ARE FOR INTEGERS AND THE OTHER TWO ARE
+*       FOR FRACTIONAL NUMBERS.
+*
+*       THE TWO BCD TO BINARY ROUTINES ACCEPT
+*       AS INPUT FOUR PACKED BCD DIGITS AND
+*       GIVE AS A RESULT A 16 BIT BINARY NUMBER.
+*
+*       THE TWO BINARY TO BCD ROUTINES ACCEPT
+*       AS INPUT A SIXTEEN BIT BINARY NUMBER
+*       AND GIVE AS A RESULT FOUR PACKED BCD
+*       NUMBERS.
+*
+*       IN ALL CASES, THE INPUT IS EXPECTED TO
+*       BE IN THE TWO ACCUMULATORS AND THE RE-
+*       SULT IS RETURNED IN THE ACCUMULATORS.
+*       IN THREE OF THE ROUTINES, THE INPUT CAN
+*       ALSO ALREADY BE IN THE BUFFER (THESE
+*       ARE MARKED WITH ALTERNATE ENTRY ADDRESSES)
+*       IN THREE ROUTINES, THE RESULTS ARE
+*       ALSO IN THE WORK BUFFER.
+*
+*       ---  A WORD OF CAUTION  ---
+*
+*       THERE ARE APPROXIMATIONS IN THE TABLE
+*       USED FOR THE FRACTION ROUTINES.  THE
+*       RESULTS MAY NOT BE EXACT, BUT SHOULD BE
+*       WITHIN 5 PPT.
+**************************************
+*
+*          III  BBBB    CCC   DDDD
+*           I   B   B  C   C  D   D
+*           I   B   B  C      D   D
+*           I   BBBBB  C      D   D
+*           I   B   B  C      D   D
+*           I   B   B  C   C  D   D
+*          III  BBBB    CCC   DDDD
+*          
+**************************************
+*****      CONVERTS BCD-CODED     *****
+*****      NUMBERS TO BINARY      *****
+*****            NUMBERS          *****
+**************************************
+*       ENTER WITH PACKED BCD NUMBERS
+*       IN ACCA AND ACCB OR IN BCDNO
+*       RESULTS ARE IN ACCA AND ACCB
+*       CONTENTS OF BCDNO ARE DESTROYED
+       BSCT
+BCDNO  RMB 2
+       PSCT
+IBCD   STAA BCDNO SAVE PACKED BCD NUMBER
+       STAB BCDNO+1
+*       ALTERNATE ENTRY POINT IF BCD NUMBER
+*       IS ALREADY IN BCDNO AND BCDNO+1
+IBCD1  LDX #ITABL1 INITIALIZE INDEX REGISTER
+       CLRA CLEAR ACCUMULATORS
+       CLRB
+IBCD2  ASL BCDNO+1 SHIFT BCD NUMBER ONE
+       ROL BCDNO BIT TO THE LEFT
+       BCC IBCD3
+       ADDB 1,X IF CARRY NOT CLEAR, ADD
+       ADCA X DEC. NO. TO ACCUMULATOR
+IBCD3  CPX #ITABLE FINISHED?
+       BEQ IBCD4
+       DEX NO:  DECREMENT REGISTER
+       DEX AND CHECK NEXT BIT
+       BRA IBCD2
+IBCD4  RTS
+ITABLE FDB 1,2,4,8 .            UNITS
+       FDB 10,20,40,80 .         TENS
+       FDB 100,200,400,800 .     HUNDREDS
+       FDB 1000,2000,4000,8000 . THOUSANDS
+ITABL1 EQU *-2
+       XDEF BCDNO 2 BYTE PACKED BCD NO.
+       XDEF IBCD,IBCD1 ENTRY POINTS
+*******************************************
+*
+*            III  BBBB   III  N   N
+*             I   B   B   I   NN  N
+*             I   B   B   I   N N N
+*             I   BBBBB   I   N  NN
+*             I   B   B   I   N   N
+*             I   B   B   I   N   N
+*            III  BBBB   III  N   N
+*
+*******************************************
+*****      CONVERTS BINARY NUMBERS     *****
+*****       TO BCD-CODED NUMBERS       *****
+*******************************************
+*       ENTER WITH BINARY NUMBER IN
+*       ACCA AND ACCB.  RESULTS ARE
+*       IN ACCA AND ACCB AND IN BCDNO.
+       PSCT
+IBIN   CLR BCDNO CLEAR RESULT BUFFER
+       CLR BCDNO+1
+       LDX #ITABL1 INITIALIZE TABLE POINTER
+IBIN1  SUBB 1,X SUBTRACT
+       SBCA X
+       BCC IBIN2
+       ADDB 1,X TOO LARGE: RESTORE
+       ADCA X
+       CLC
+       BRA IBIN3
+IBIN2  SEC SET CARRY AND
+IBIN3  ROL BCDNO+1 SHIFT INTO RESULT
+       ROL BCDNO
+       CPX #ITABLE FINISHED?
+       BEQ IBIN4
+       DEX NO: DECREMENT TABLE POINTER
+       DEX
+       BRA IBIN1 AND LOOP AGAIN
+IBIN4  LDAA BCDNO GET RESULTS INTO ACCUM.
+       LDAB BCDNO+1
+       RTS
+       XDEF IBIN ENTRY POINT
+***************************************
+*
+*          FFFFF  BBBB    CCC   DDDD
+*          F      B   B  C   C  D   D
+*          F      B   B  C      D   D
+*          FFFF   BBBBB  C      D   D
+*          F      B   B  C      D   D
+*          F      B   B  C   C  D   D
+*          F      BBBB    CCC   DDDD
+*
+***************************************
+*****      CONVERTS FRACTIONAL     *****
+*****       BCD-CODED NUMBERS      *****
+*****       TO BINARY NUMBERS      *****
+***************************************
+*       ENTER WITH FRACTIONAL PACKED
+*       BCD NUMBER IN ACCA AND ACCB
+*       OR IN BCDNO
+*       THE RESULTS ARE IN ACCA AND ACCB
+*       AND IN BINNO
+*       THE CONTENTS OF BCDNO ARE DESTROYED
+       BSCT
+BINNO  RMB 2
+       PSCT
+FBCD   STAA BCDNO STORE BCD FRACTION IN
+       STAB BCDNO+1 WORK BUFFER
+*       ALTERNATE ENTRY POINT IF BCD NUMBER
+*       IS ALREADY IN BCDNO
+FBCD1  LDAB #16 INITIALIZE LOOP COUNTER
+FBCD2  LDAA BCDNO+1 DOUBLE BCD FRACTION
+       ADDA BCDNO+1 (DOUBLE PRECISION ADD)
+       DAA
+       STAA BCDNO+1
+       LDAA BCDNO
+       ADCA BCDNO
+       DAA
+       STAA BCDNO
+       ROL BINNO+1 MOVE CARRY BIT INTO RESULT
+       ROL BINNO
+       DECB
+       BNE FBCD2 LOOP AGAIN IF NOT DONE
+       LDAA BINNO GET FINAL RESULTS
+       LDAB BINNO+1
+       RTS
+       XDEF FBCD,FBCD1 ENTRY POINTS
+*********************************************
+*
+*            FFFFF  BBBB   III  N   N
+*            F      B   B   I   NN  N
+*            F      B   B   I   N N N
+*            FFFF   BBBBB   I   N  NN
+*            F      B   B   I   N   N
+*            F      B   B   I   N   N
+*            F      BBBB   III  N   N
+*
+**********************************************
+*****      CONVERTS FRACTIONAL BINARY     *****
+*****       NUMBERS INTO PACKED BCD       *****
+*****            CODED NUMBERS            *****
+**********************************************
+*       ENTER WITH FRACTIONAL BINARY NUMBER
+*       IN ACCA AND ACCB OR IN BINNO
+*       THE RESULTS ARE IN ACCA AND ACCB
+*       THE CONTENTS OF BINNO ARE DESTROYED
+       PSCT
+FBIN   STAA BINNO SAVE BINARY FRACTION
+       STAB BINNO+1
+*       ALTERNATE ENTRY POINT IF BINARY
+*       NUMBER IS ALREADY IN BINNO
+FBIN1  LDX #FTABL1 INITIALIZE TABLE POINTER
+       CLR BCDNO+1
+       CLR BCDNO
+FBIN2  ASL BINNO+1 SHIFT FRACTION ONE BIT
+       ROL BINNO TO THE LEFT
+       BCC FBIN3
+       LDAA BCDNO+1 IF CARRY NOT CLEAR,
+       ADDA 1,X ADD TABLE VALUE TO
+       DAA INTERMEDIATE RESULT
+       STAA BCDNO+1
+       LDAA BCDNO
+       ADCA X
+       DAA
+       STAA BCDNO
+FBIN3  CPX #FTABLE FINISHED?
+       BEQ FBIN4
+       DEX NO: DECREMENT TABLE POINTER
+       DEX
+       BRA FBIN2 LOOP AGAIN
+FBIN4  LDAB BCDNO+1
+       RTS
+       XDEF BINNO 16 BIT BINARY NUMBER
+       XDEF FBIN,FBIN1 ENTRY POINTS
+FTABLE FDB 0,0,1,1
+       FDB 2,5,$10,$20
+       FDB $39,$78,$156,$312
+       FDB $625,$1250,$2500,$5000
+FTABL1 EQU *-2
+       END
+
+
+

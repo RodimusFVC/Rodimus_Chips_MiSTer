@@ -50,9 +50,11 @@ template <int AW, int DW, int AS, endianness_t E> struct memory_access {
     };
 };
 struct line_cb { std::function<void(int)> f; bool isnull() const { return !f; } void operator()(int v) { if (f) f(v); } };
-struct write32sm_delegate { write32sm_delegate(device_t &) {} bool isnull() const { return true; } void operator()(offs_t, u32) {} void resolve() {} template <typename... T> void set(T...) {} };
+// write32sm_delegate / write_line_delegate: MAME's m68000 cmpild / rte callbacks (FD1094 events). Null unless the harness
+// sets f (mame_model hook_events, 2026-11-26), so the generated code skips them exactly as before
+struct write32sm_delegate { std::function<void(offs_t, u32)> f; write32sm_delegate(device_t &) {} bool isnull() const { return !f; } void operator()(offs_t a, u32 d) { if (f) f(a, d); } void resolve() {} template <typename... T> void set(T...) {} };
 struct write8sm_delegate { write8sm_delegate(device_t &) {} bool isnull() const { return true; } void operator()(offs_t, u8) {} void resolve() {} template <typename... T> void set(T...) {} };
-struct write_line_delegate { write_line_delegate(device_t &) {} bool isnull() const { return true; } void operator()(int) {} void resolve() {} template <typename... T> void set(T...) {} };
+struct write_line_delegate { std::function<void(int)> f; write_line_delegate(device_t &) {} bool isnull() const { return !f; } void operator()(int v) { if (f) f(v); } void resolve() {} template <typename... T> void set(T...) {} };
 struct devcb_write_line {
     std::function<void(int)> f;
     devcb_write_line(device_t &) {}

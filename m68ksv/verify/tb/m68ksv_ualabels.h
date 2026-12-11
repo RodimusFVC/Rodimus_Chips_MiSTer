@@ -26,6 +26,7 @@
 #define UA_HALT_L 77
 #define UA_IMMW 78
 #define UA_IMML 80
+#define UA_IMML_3 82
 #define UA_RDW_AI 84
 #define UA_RDW_PI 86
 #define UA_RDW_PD 88
@@ -274,6 +275,7 @@
 #define UA0_HALT_L 77
 #define UA0_IMMW 78
 #define UA0_IMML 80
+#define UA0_IMML_3 82
 #define UA0_RDW_AI 83
 #define UA0_RDW_PI 84
 #define UA0_RDW_PD 85

@@ -1,0 +1,224 @@
+
+
+       NAM GRAPH
+*      THIS PROGRAM GENERATES A GRAPH OF SEVEN
+*      PARAMETERS PLOTTED AGAINST AN INDEX NUMBER.
+*      SPACE MUST BE ALLOTTED IN RAM FOR THIS
+*      TEMPORARY STORAGE AND THE STARTING LOCATION 
+*      MUST BE ENTERED PRIOR TO THE DATA TAKING
+*      RUN IN LOCATION GRPHIR H & L.   THE LOCATIONS 
+*      OF THE SEVEN PARAMETERS AND THE INDEX 
+*      PARAMETER MUST BE LOCATED BY AN EQUATE 
+*      DIRECTIVE.  EACH 8 BIT PARAMETER IS PLOTTED 
+*      AT 1/4 RESOLUTION BY AN APLHABETIC CHARACTER 
+*      AND WHERE TWO CHARACTER LOCATIONS COINCIDE 
+*      THE LETTER CLOSEST TO A WILL BE PRINTED. 
+*      THE DATA LOAD ROUTING, GRPHIN, IS CALLED 
+*      IN THE MAIN PROGRAM AT THE DESIRED POINT OF 
+*      DATA COLLECTION. A PROGRAM REENTRY ROUTINE 
+*      WITH THREE CHOICES IS CALLED UP AT THE END 
+*      OF THE GRAPH.  THE INDEX NUMBER IS CONVERTED 
+*      TO DECIMAL AND PRINTED AT THE BEGINNING OF
+*      EACH LINE.
+       SPC 2
+       OPT O,NOG
+       ORG $1000
+       SPC 1
+*      LABEL LIST
+       SPC 1
+GRPHIR EQU $0D
+INDEX  EQU $0C
+NUM3   EQU $0B
+NUM2   EQU $0A
+NUM1   EQU $09
+PARAM1 EQU 20
+PARAM2 EQU 21
+PARAM3 EQU 22
+PARAM4 EQU 23
+PARAM5 EQU 24
+PARAM6 EQU 25
+PARAM7 EQU 26
+DATA   EQU $100
+DATAF  EQU $0F
+VALCNT EQU $10
+       SPC 2
+*      THIS PROGRAM TAKES THREE EIGHT BIT 
+*      BINARY NUMBERS AND CONVERTS THEM
+*      INTO THREE THREE DIGIT BCD NUMBERS.
+*      BINARY NUMBERS IN NUM1, NUM2, NUM3. 
+*      BCD NUMBERS AT 00,03,06. 
+       SPC 1
+HEXDEC LDAA NUM1     BIN NUM1 TO ACC A 
+       LDX #0                RESET DIGIT PNTR 
+       BSR HNDRDS
+        LDAA NUM2            BIN NUM2 TO ACC A 
+       BSR HNDRDS
+       LDAA NUM3             BIN NUM3 TO ACC A 
+       BSR HNDRDS
+       RTS
+HNDRDS CLRB            CLEAR CNTR 
+SBL7   STAB 0,X          STORE CNTR VALUE HUNDREDS 
+       SUBA #100
+       BCS TENS
+       INCB 
+       BRA SBL7
+TENS   ADDA #100
+       INX
+       CLRB
+SBL8   STAB 0,X          STORE CNTR VALUE TENS 
+       SUBA #10
+       BCS UNITS
+       INCB
+       BRA SBL8
+UNITS  ADDA #10
+       INX
+       CLRB 
+SBLG   STAB 0,X          STORE CNTR VALUE UNITS 
+       SUBA #1
+       BCS SBL10
+       INCB
+       BRA SBLG
+SBL10  INX
+       RTS              RETURN 
+       SPC2
+*      DIAGNOSTIC OUTPUT ROUTINE 
+*      GRAPHICAL DATA LOAD 
+       SPC 2 
+GRPHIN LDAA INDEX     INDEX NUM (HEX) 
+       LDX GRPHIR             DATA LOCATION TO IR 
+       STAA 0,X      
+       INX 
+       LDAA PARAM1
+       STAA 0,X 
+       INX 
+       LDAA PARAM2
+       STAA 0,X 
+       INX 
+       LDAA PARAM3
+       STAA 0,X 
+       INX
+       LDAA PARAM4
+       STAA 0,X
+       INX
+       LDAA PARAM5
+       STAA 0,X
+       INX
+       LDAA PARAM6
+       STAA 0,X
+       INX
+       LDAA PARAM7
+       STAA 0,X
+       INX
+       STX GRPHIR
+       RTS
+       SPC 2 
+*      THIS ROUTINE GENERATES A GRAPHICAL OUTPUT
+*      ON A TERMINAL KEYBOARD  
+*      IT INCLUDES ROUTINES
+*      FOR INTERFACING WITH THE  EXBUG PROGRAM
+*      KBD ROUTINE AND TABLES OF TEXT CHARACTERS.
+       SPC 1
+CR     EQU $0D
+LF     EQU $0A
+       SPC 1
+GRAPH  LDAA #CR                    C.R. 
+       JSR PRNTCH 
+       LDAA #LF                    L.F. 
+       JSR PRNTCH 
+       JSR PRNTCH 
+       LDX #HDRTBL              HEADER TABLE START TO PNTR 
+       JSR PRNTCH                   PRINT HEADER 
+       LDX #DATA  DATA TABLE START 
+NEWLIN LDAA 0,X
+       BEQ LPUG17     LAST DATA TEST 
+       STX GRPHIR 
+       JSR HEXDEC+2
+       LDX GRPHIR 
+       LDAA $00
+       JSR PRNTNU                   MSD PDC 
+       LDAA $01
+       JSR PRNTNU                   ISD PDC 
+       LDAA $02
+       JSR PRNTNU                   LSD PDC 
+       INX
+       LDAA #$20                    LOAD SPACE 
+       BSR PRINT                    TYPE 2 SPACES 
+       BSR PRINT
+       CLR VALCNT     LOAD VALUE CNTR 
+LPUG1  LDX GRPHIR
+       TST DATAF
+       BNE LPUG5 
+       BSR DOTS
+LPUG5  INC VALCNT                   INCR VALUE COUNTER 
+       LDAA VALCNT     VALCNT OVERFLOW ?
+       CMPA #$42
+       BNE LPUG1
+       BSR LINE
+       CPX #$030UG18 CMPA #$52                    NEW RUN? 
+       BNE LPUG3
+       BSR LINE
+       JMP NEWRUN   USER PROGRAM
+LPUG3  CMPA #'W                WAIT? 
+       BNE LPUG4
+       BSR LINE
+       JMP WAIT   USER PROGRAM
+LPUG4  CMPA #'X     EXBUG? 
+       BNE LPUG4A
+       BSR LINE
+       SWI
+TAF    
+       BSR PRINT     PRINT CHAR 
+LPUG6  INX
+       RTS
+       SPC 1
+*      NUMBER ALREADY LOCATED IN ACC A 
+PRNTNU LDAB #$30              CONVERSION TO ASCII 
+       ABA
+       BSR PRINT
+       RTS
+PRNTCH LDAA 00,X              FETCH CHARACTER 
+       CMPA #'~                     END OF TABLE? " ~ " 
+       BEQ ENDTAB
+       BSR PRINT                    PRINT 
+       INX                          INCR CHAR CNTR 
+       BRA PRNTCH 
+ENDTAB RTS
+       SPC 1
+DOTS   LDAB VALCNT 
+LPTHE  DIAGNOSTIC ROUTINE GRAPH 
+       SPC2 
+CLRDAT LDX #$0100  1ST DATA LOCATION 
+LPUG1N CLR 00,X 
+       INX 
+       CPX #$0500   LAST DATA LOCATION 
+       BEQ LPUG20 
+       BRA LPUG1N 
+LPUG20 RTS 
+       SPC 2
+       SPC 1
+*      TABLES 
+       SPC 1
+MSG1   FCB ,CR,LF,
+       FCC /G = GRAPH/
+       FCB ,CR,LF,
+       FCC /W = WAIT FOR NEW RUN/
+       FCB ,CR,LF,
+       FCC /R = NEW RUN/
+       FCB ,CR,LF,
+       FCC /X = EXBUG/
+       FCB ,CR,LF,
+       FCC /DO NEXT ?   /
+       FCB ,'~,
+       RTS
+       SPC 1
+HDRTBL FCB ,CR,LF,LF,
+       FCC /  A = PARAM1/
+       FCB ,CR,LF,
+       FCC /  B = PARAM2/
+       FCB ,CR,LF,
+       FCC /  CWRUN EQU *
+WAIT   EQU *
+       BRA *
+       SPC 3
+       END
+

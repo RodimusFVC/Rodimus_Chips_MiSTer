@@ -1,0 +1,196 @@
+
+
+               TTL   MELMOR:EXBUG LOADER
+               OPT   LLE=120
+*
+*                             MELMOR:EXBUG
+*
+*      THIS LOADER IS WRITTEN IN RELATIVE MODES OF ADDRESSING AND
+*      WILL EXECUTE ANYWHERE IN MEMORY WITHOUT MODIFICATION.
+*      THE PIA ADDRESS WILL OF COURSE CHANGE FROM SYSTEM TO SYSTEM.
+*      STACK LOCATIONS MAY ALSO BE DIFFERENT.
+*
+*      A PAPER TAPE FORMAT DEFINED IN THE M6800 EXORCISER USERS
+*      GUIDE (SEC. 4-4) IS FOLLOWED.
+*
+*      TO START.....PUT THE TAPE TO BE READ UNDER THE READER
+*                   HEAD, UNDER MAID CONTROL ENTER 'C800;G'.
+*                   THE SYSTEM WILL RESPOND WITH A TITLE AND
+*                   START MESSAGE. PRESS ANY TTY KEY TO CONTINUE.
+*
+*      ERROR MSG....AT THE END OF LOADING (READING A 'S9' DATA
+*                   RECORD) OR ENCOUNTER OF ERROR THE TAPE
+*                   WILL STOP MOVEMENT. A MESSAGE WILL APPEAR
+*                   IN THE SYSTEM TTY.
+*
+*                   -MESSAGES-
+*                   TAPE LOADED             EVERY THING OK
+*                   MEMORY WRITE ERROR      ADDRESS-GOOD-BAD
+*                   CHECKSUM ERROR          POSSIBLE MISPUNCH
+*                   NOT A HEX CHARACTER     NON SYSTEM CHAR
+*
+*      RAM AREA
+               ORG   $A003
+CKSM       RMB   1             ;CHECKSUM
+BYTECT   RMB   1             ;BYTE COUNT
+XHI         RMB   1             ;X-REG HIGH BYTE
+XLOW       RMB   1             ;X-REG LOW BYTE
+STACK     EQU   $A3FF     ;THIS IS MY USER STACK
+               ORG   $C800
+*      SET UP PIA AND TITLES
+PIADAB   EQU   $9006     ;DATA REGISTER B SIDE
+PIACOB   EQU   $9007     ;CONTROL REGISTER B SIDE
+CONTRL   EQU   $F0F9     ;EXBUG ENTRY POINT
+OUT4HS   EQU   $FA22     ;OUTPUT WORD POINTED TO BY X-REG
+OUT2HS   EQU   $FA24     ;OUTPUT 2 HEX CHARS AND SPACE
+OUTSP     EQU   $FA26     ;OUTPUT A SPACE
+PDATA     EQU   $FA33     ;OUTPUT CHARACTER
+CRLF       EQU   $FA41     ;CR/LF
+OUTCH     EQU   $F9DC     ;PRINT A-REG
+INCH       EQU   $FA8B     ;INPUT CHAR TO A-REG
+*
+START     EQU   *
+               SEI             ;MASK INTERUPTS
+               LDS   #STACK    ;LOAD STACK POINTER
+               CLR   PIACOB    ;CLEAR CONTROL REGISTER
+               CLR   PIADAB    ;MAKE DATA REG INPUTS
+               LDAA  #$36
+               STAA  PIACOB
+               LDX   #TITLE
+               JSR   PDATA     ;PRINT HEADER
+               JSR   INCH      ;WAIT FOR ANY CHAR
+               BRA   LOAD
+*      READ ONE CHARACTER INTO A-REGISTER
+READ       LDAA  #$3E      ;MASK INTERRUPTS,TURN ON MOTOR
+               STAA  PIACOB    ;AND SET-UP CB1
+               EORA  #$08      ;TAKE OUT BIT 3
+               STAA  PIACOB    ;TURN OFF MOTOR
+               LDAA  PIADAB    ;CLEAR CB1 FLAG
+NODATA   TST   PIACOB    ;CHECK FLAG,FLAG=SPROCKET HOLE
+               BGT   NODATA    ;LOOP TILL SPROCKET HOLE
+               LDAA  PIADAB    ;READ CHARACTER
+               ANDA  #$7F      ;RESET PARITY BIT
+               CMPA  #$7F
+               BEQ   READ      ;RUBOUT - IGNORE
+               CMPA  #$0A
+               BEQ   READ      ;CARRIAGE RETURN - IGNORE
+               CMPA  #$0D
+               BEQ   READ      ;LINE FEED - IGNORE
+               RTS
+*READ  ONLY HEX CHARACTERS
+RDHEX1   BSR   READ
+               CMPA  #$30
+               BMI   CHARER    ;NOT HEX - LESS THEN 0 IN ASCII
+               CMPA  #$39
+               BLE   INHEX     ;ASCII CHAR 0 - 9
+               CMPA  #$41
+               BMI   CHARER    ;NOT HEX - LESS THEN A IN ASCII
+               CMPA  #$46
+               BGT   CHARER    ;NOT HEX - MORE THEN F IN ASCII
+               SUBA  #7        ;ASCII A - F CONVERSION
+INHEX     RTS
+*      LOAD TAPE LOOKING FOR 'S', THEN CHECK FOR 1,0 AND 9
+LOAD       BSR   READ      ;READ CHAR
+               CMPA  #'S 
+               BNE   LOAD      ;1ST CHAR NOT (S)
+               BSR   READ      ;READ CHAR
+               CMPA  #'9       ;END OF TAPE RECORD
+               BEQ   LOADN     ;2ND CHAR IS (9)
+               CMPA  #'0       ;THIS IS TITLE BLOCK
+               BEQ   HEADR     ;SECOND CHAR IS (0)
+               CMPA  #'1       ;DATA RECORD
+               BNE   LOAD      ;2ND CHAR NOT (1)
+               CLR   CKSM      ;ZERO CHECKSUM
+               BSR   BYTE      ;READ BYTE
+               SUBA  #2        ;FOR ADDRESS 2 BYTES
+               STAA  BYTECT    ;BYTE COUNT
+               BSR   BADDR
+*      STORE DATA A-REG WILL CONTAIN DATA
+*      X-REG WILL BE MEMORY POINTER
+LOADS     BSR   BYTE      ;READ 2 FRAMES
+               DEC   BYTECT
+               BEQ   LOADZ     ;ZERO BYTE COUNT
+               STAA  0,X       ;STORE DATA
+               LDAB  0,X
+               CBA             ;COMPARE A=B
+               BNE   MEMER     ;ERROR FOUND WITH MEMORY CELL
+               INX
+               BRA   LOADS     ;LOOP TELL BTYE COUNT = ZERO
+LOADZ     INC   CKSM
+               BEQ   LOAD      ;CHECKSUM OK
+*      END OF TAPE OR ERROR, GO TO EXBUG AFTER MESSAGE
+               LDX   #CKSMER   ;CHECKSUM ERROR MESSAGE
+               BRA   CON
+CHARER   LDX   #ERROR    ;CHARACTER ERROR MESSAGE
+               BRA   CON
+LOADN     LDX   #LDEND    ;END OF TAPE MESSAGE
+CON         JSR   PDATA     ;TYPE STRING
+               JMP   CONTRL    ;BACK TO EXBUG
+HEADR     JSR   CRLF      ;PRINT CR/LF
+               BSR   BYTE      ;GET BYTE COUNT
+               SUBA  #2        ;ADJUST FOR ADDRESS BYTES
+               STAA  BYTECT
+               BSR   BADDR     ;DO NOT USE THIS VALUE
+TITLE1   BSR   BYTE      ;CHARACTER TO PRINT
+               DEC   BYTECT    ;ONE LESS TO WORRY ABOUT
+               BEQ   LOAD      ;END OF TITLE, READ DATA
+               JSR   OUTCH     ;PRINT CHARACTER
+               BRA   TITLE1    ;NOT FINISHED YET
+RDHEX     BRA   RDHEX1
+*      BUILD ADDRESS
+BADDR     BSR   BYTE      ;READ 2 FRAMES
+               STAA  XHI
+               BSR   BYTE      ;READ 2 MORE FRAMES
+               STAA  XLOW
+               LDX   XHI       ;(X) ADDRESS BUILT
+               RTS
+*      INPUT BYTE (TWO FRAMES)
+BYTE       BSR   RDHEX     ;GET HEX CHARACTER
+               ASLA            ;1
+               ASLA            ;2
+               ASLA            ;3
+               ASLA            ;4 LEFT SHIFTS
+               TAB             ;MS BITS  IN B-REG
+               BSR   RDHEX
+               ANDA  #$0F      ;MASK MS 4 BITS
+               ABA             ;MS BITS PLUS LS BITS
+               TAB
+               ADDB  CKSM      ;ADD BYTE TO CHECKSUM
+               STAB  CKSM      ;STORE NEW CHECKSUM
+               RTS
+*
+MEMER     STX   XHI       ;SAVE BAD CELL ADDRESS
+               PSHB            ;SAVE RETURNED VALUE
+               PSHA            ;SAVE DATA BYTE
+               LDX   #MEMER1
+               JSR   PDATA     ;PRINT ERROR MESSAGE
+               LDX   #XHI
+               JSR   OUT4HS    ;OUTPUT BAD ADDR AND SPACE
+               DEX
+               DEX
+               PULA 
+               STAA  0,X
+               PULB 
+               STAB  1,X
+               JSR   OUT2HS    ;PRINT BYTE AND SPACE
+               JSR   OUT2HS    ;PRINT BAD VALUE AND SPACE
+               JMP   CONTRL    ;EXIT TO EXBUG
+*
+*             MESSAGE POOL
+*
+TITLE     FCC   'MELMOR PTR LOADER 5/4/79'
+               FCB   $0A,$0D
+               FCC   'STRIKE ANY KEY TO START'
+               FCB   $04
+CKSMER   FCC   'CHECKSUM ERROR'
+               FCB   $04
+ERROR     FCC   'NOT A HEX CHARACTER'
+               FCB   $04
+LDEND     FCC   'TAPE LOADED'
+               FCB   $04
+MEMER1   FCC   'MEM WRITE ERROR AT $'
+               FCB   $04
+               END
+
+
+

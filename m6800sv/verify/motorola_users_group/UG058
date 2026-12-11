@@ -1,0 +1,399 @@
+
+
+
+       NAM DISKFILE TRANSFER 9/13/76
+****************************************************
+*REVISION1.0
+*THIS  PROG. SUPERCEDES "DISKFILE TRANSFER 4/21/76" *
+*                                                       *
+*                                                       *
+*B.    W. SAUNDERS                                    *
+*SPRAGUEELECTRIC CO.                              *
+*87    MARSHALL ST.                                   *
+*NORTH ADAMS, MA. 01247                            *
+*                                                       *
+*                                                       *
+*THE   PURPOSE OF THIS PROGRAM IS TO GIVE EXORCISER  *
+*USERS WITH SINGLE DRIVE UNIT EXORDISKS THE CAPA-  *
+*BILITYTO COPY FILES FROM ONE DISKETTE TO ANOTHER *
+*WITHOUTUSING PAPER TAPE OR CASSETTE AS AN INTER- *
+*MEDIATEMEDIUM.                                   *
+*                                                       *
+*THE   MAXIMUM FILE SIZE WHICH CAN BE TRANSFERRED    *
+*IS    123 SECTORS (007B HEX).  THIS SIZE IS BASED ON *
+*A     MINIMUM USER MEMORY OF 16K BYTES CONTIGUOUS     *
+*FROM  0000 TO 3FFF.  FOR LARGER OR SMALLER USER    *
+*MEMORIES,THE PROGRAM MAY BE READILY CHANGED      *
+*USING THE MAID EXAMINE AND CHANGE MEMORY FUNC-    *
+*TION.  TO ALTER THE PROGRAM SOLVE THE FOLLOWING   *
+*EQUATION(ALL VALUES IN HEXADECIMAL):             *
+*                                                       *
+*       (USER'S MEMORY SIZE - 0280)/0080 = XXXX         *
+*                                                       *
+*THEN  USE THE MAID EXAMINE AND CHANGE MEMORY DATA  *
+*FUNCTIONTO PLACE THE RESULT IN LOCATIONS 008E    *
+*(MSB) AND 0094 (LSB).  THE MAXIMUM POSSIBLE FILE  *
+*SIZE  ALLOWING 65K OF RAM, LESS THE AREA OCCUPIED  *
+*BY    THE EXBUG AND FDOS-II RESIDENT FIRMWARE IS     *
+*459   SECTORS (01CB HEX).                           *
+*                                                       *
+*                                                       *
+*TO    EXECUTE:  LOAD, FITRO                          *
+*                  GO TO MAID                           *
+*                  TYPE 50;G                            *
+*                                                       *
+*TO    EXIT: (1) PRESS "ABORT"                        *
+*              (2) PRESS "RESTART"                      *
+****************************************************
+       PAGE
+****************************************************
+*                DESCRIPTION OF OPERATION               *
+****************************************************
+*                                                       *
+*(1)   THE USER INITIATES PROGRAM EXECUTION USING THE*
+*MAID  "GO TO" FUNCTION.                            *
+*                                                       *
+*(2)   THE PROGRAM PROMPTS THE USER TO ENTER A 5     *
+*CHARACTERFILENAME BY PRINTING "FILENAME: ".      *
+*                                                       *
+*(3)   THE USER THEN ENTERS THE FULL 5 CHARACTER     *
+*FILENAME,INCLUDING TRAILING SPACES.  IF AN ERROR *
+*IS    MADE ENTERING THE FILENAME, THE USER SHOULD    *
+*PRESS THE "ABORT" OR "RESTART" SWITCH AND RESTART * 
+*THE   PROGRAM.                                      *
+*                                                       *
+*(4)   IMMEDIATELY AFTER THE 5TH CHARACTER IS TYPED A*
+*CR,   LF, NULL IS SENT TO THE TERMINAL AND A 6.8 SEC*
+*TIME  DELAY OCCURS.  THE TIME DELAY ALLOWS THE DISK*
+*TO    COME UP TO SPEED.                              *
+*                                                       *
+*(5)   THE PROGRAM THEN SEARCHES THE FILE DIRECTORY  *
+*OF    THE DISKETTE IN THE DRIVE UNIT FOR THE FILENAME*
+*IF    THE FILENAME IS NOT FOUND, "NSF" (NO SUCH FILE)*
+*IS    TYPED AND THE PROGRAM RETURNS TO STEP (2).     *
+*                                                       *
+*(6)   IF THE FILENAME IS FOUND, THE FILESIZE IS     *
+*CHECKEDTO DETERMINE IF THE FILE WILL FIT INTO THE*
+*USER'SMEMORY.  IF THE FILE IS TOO LARGE "FTL"    *
+*(FILE TOO LARGE) IS TYPED AND THE PROGRAM RETURNS *
+*TO    STEP (2).                                      *
+*                                                       *
+*(7)   IF THE FILE IS NOT TOO LARGE, THE FILE IS READ*
+*INTO  MEMORY.                                      *
+*                                                       *
+*(8)   THE PROGRAM NOW PROMPTS THE USER TO PLACE THE *
+*DISKETTETO WHICH IT IS DESIRED TO COPY THE FILE  *
+*(THE  TARGET DISKETTE) IN THE DRIVE UNIT BY TYPING *
+*"CHNGEDSKS-TYPE RETURN" (EXCHANGE DISKETTES-TYPE *
+*RETURN).                                         *
+*                                                       *
+*(9)   AFTER THE DISKETTES ARE SWITCHED, THE USER    *
+*SHOULDPRESS THE "RETURN" KEY.  IF THE USER       *
+*PRESSESANY OTHER KEY, THE PROGRAM RETURNS TO     *
+*STEP  (8).                                         *
+*                                                       *
+*(10)  WHEN THE "RETURN" KEY IS PRESSED, A CR, LF,  *
+*NULL  IS GENERATED, AND A 6.8 SECOND TIME DELAY    *
+*OCCURS. THE PROGRAM SEARCHES THE FILE DIRECTORY  *
+*OF    THE TARGET DISKETTE FOR THE FILENAME.  IF THE  *
+*FILENAMEIS FOUND, "DFN" (DUPLICATE FILE NAME) IS *
+*TYPED AND THE PROGRAM RETURNS TO STEP (8)         *
+****************************************************
+       PAGE
+****************************************************
+*(11)  IF THE FILENAME IS NOT FOUND, THE FILE SIZE  *
+*IS    CHECKED TO DETERMINE IF THE FILE WILL FIT INTO *
+*THE   TARGET DISKETTE.  IF THE FILE IS TOO LARGE,   *
+*"NR"  (NO ROOM) IS TYPED AND THE PROGRAM RETURNS TO*
+*STEP  (8).                                         *
+*                                                       *
+*(12)  IF THE FILE IS NOT TOO LARGE, THE FILE IS    *
+*WRITTENTO THE TARGET DISKETTE, THE FILE DIRECTORY*
+*IS    UPDATED, AND THE PROGRAM RETURNS TO STEP (2).  *
+****************************************************
+       PAGE
+       OPT O,NOG
+       ORG $4
+****************************************************
+*                     DISK PARAMETERS                   *
+****************************************************
+ISIZE  RMB 2 IFILE SIZE
+ITRK   RMB 1 IFILE TRACK
+ISCTR  RMB 1 IFILE SECTOR
+ICNTR  RMB 1 IFILE BUFFER COUNTER
+OSIZE  RMB 2 OFILE SIZE
+OTRK   RMB 1 OFILE TRACK
+OSCTR  RMB 1 OFILE SECTOR
+OCNTR  RMB 1 OFILE BUFFER COUNTER
+****************************************************
+*             EXBUG & EDOS RESIDENT SUBROUTINES         *
+****************************************************
+RI     EQU $E91B FDOS RI ROUTINE
+WRT    EQU $E98E FDOS WRT ROUTINE
+PDATA  EQU $FA33 EXBUG I/O ROUTINES
+PDATA1 EQU $FA35
+PCRLF  EQU $FA41
+INCHP  EQU $FAA0
+****************************************************
+*                  VARIABLE STORAGE & TEXT              *
+****************************************************
+FSIZE  RMB 2 FILE SIZE
+ATTR   RMB 1 FILE ATTRIBUTES
+SCTR   RMB 1 FILE DIRECTORY SECTOR #
+SAVEX  RMB 2 TEMPORARY -X- STORAGE
+FLNM   RMB 2 TEMP X STORAGE USED
+BUFF   RMB 2 BY SEARCH ROUTINE
+PNTR   RMB 2 FILE DIRECTORY POINTER
+FLNAME RMB 5 FILE NAME
+INPUT1 FCC /FILENAME: / TTY OUTPUTS
+       FCB $04
+NOFILE FCC /NSF/
+       FCB $04
+CHDISK FCC /CHNGE DSKS-TYPE RETURN/
+       FCB $04
+DUPFIL FCC /DFN/
+       FCB $04
+TOOBIG FCC /FTL/
+       FCB $04
+NOROOM FCC /NR/
+       FCB $04
+BUFF1  EQU $200 FILE DIRECTORY BUFFER
+BUFF2  EQU $280 FILE BUFFER
+AECHO  EQU $FF53 USED BY EXBUG INCHP ROUTINE
+       PAGE
+****************************************************
+*                   DISK FILE TRANSFER                  *
+****************************************************
+       ORG $50
+       CLR AECHO
+INPUT2 LDX #INPUT1 PRINT "FILE NAME: "
+       JSR PDATA
+       LDX #FLNAME INPUT 5 CHARACTER FILENAME
+R0     JSR INCHP
+       STAA 0,X
+       INX
+       CPX #FLNAME+5
+       BNE R0
+       JSR PCRLF
+       JSR SEARCH SEARCH FD FOR FILE NAME
+       TSTA FILE NAME FOUND ?
+       BEQ RDFILE YES-CONTINUE
+       LDX #NOFILE NO-PRINT "NSF"
+       JSR PDATA1
+       BRA INPUT2 RETURN TO INPUT
+RDFILE LDAA 5,X READ ATTRIBUTES
+       STAA ATTR STORE FOR LATER USE
+       LDAA 6,X OPEN INPUT FILE
+       STAA ITRK
+       LDAA 7,X
+       DECA
+       STAA ISCTR
+       LDX 8,X
+       STX ISIZE
+       STX FSIZE STORE FILE SIZE FOR LATER USE
+       LDAA FSIZE FILE TOO LARGE FOR BUFFER ?
+       CMPA #$00
+       BHI L1
+       LDAA FSIZE+1
+       CMPA #$7C
+       BHI L1
+       BRA L2
+L1     LDX #TOOBIG YES-PRINT "FTL"
+       JSR PDATA1
+       BRA INPUT2 RETURN TO INPUT
+L2     LDX #BUFF2 NO-READ FILE INTO RAM
+       JSR DISKRD
+INPUT3 LDX #CHDISK PRINT "CHANGE DISKS-
+       JSR PDATA TYPE RETURN"
+       JSR INCHP INPUT RESPONSE
+       CMPA #$0D RESPONSE = CR ?
+       BEQ GO2 YES-CONTINUE
+       BRA INPUT3 N0-GET ANOTHER RESPONSE
+GO2    JSR PCRLF
+       JSR SEARCH SEARCH FD FOR FILE NAME
+       TSTA FILE NAME FOUND ?
+       BNE GO3 NO-CONTINUE
+       LDX #DUPFIL YES-PRINT "DFN"
+       JSR PDATA
+       BRA INPUT3 RETURN TO CHANGE
+GO3    LDAA FLNAME UPDATE FD WITH FILENAME
+       STAA 0,X
+       LDAA FLNAME+1
+       STAA 1,X
+       LDAA FLNAME+2
+       STAA 2,X
+       LDAA FLNAME+3
+       STAA 3,X
+       LDAA FLNAME+4
+       STAA 4,X
+       LDAA ATTR OPEN OUTPUT FILE TO
+       STAA 5,X WRITE FILE TO DISK,
+       LDAA FSIZE ALSO UPDATE FILE 
+       STAA 8,X DIRECTORY
+       LDAA FSIZE+1
+       STAA 9,X
+       LDAB 6,X
+       STAB OTRK
+       LDAA 7,X
+       STAA OSCTR
+       LDX 8,X
+       DEX
+       STX OSIZE
+TB3    INCA IS THERE ENOUGH ROOM ON
+       CMPA #26 DISK FOR THIS FILE ?
+       BLS TB1
+       INCB
+       CMPB #76
+       BLS TB2
+       LDX #NOROOM NO-PRINT "NR"
+       JSR PDATA
+       BRA INPUT3
+TB2    LDAA #1
+TB1    DEX
+       BNE TB3
+       LDX #BUFF2 YES-WRITE FILE TO DISK
+       BSR DISKWT
+       LDAA OSCTR SAVE NEXT AVAILABLE STARTING
+       PSHA TRACK & SECTOR DATA ON STACK
+       LDAA OTRK
+       PSHA
+       LDX PNTR IS THIS LAST ENTRY IN THIS
+       CPX #BUFF1+110 SECTOR OF FD ?
+       BNE EOFDUD NO-WRITE EOF DATA IN NEXT FCB
+       CLR OTRK YES-WRITE THIS SECTOR TO
+       INC SCTR FD, WRITE EOF DATA IN FIRST
+       LDAA SCTR FCB OF NEXT SECTOR
+       STAA OSCTR
+       LDX #1
+       STX OSIZE
+       LDX #BUFF1
+       BSR DISKWT
+       LDX #BUFF1-11
+EOFDUD LDAB #11 WRITE EOF CHARACTERS AND
+EOF1   INX DATA IN FD
+       DECB
+       BNE EOF1
+       LDAB #5
+       LDAA #'*
+EOF2   STAA 0,X
+       INX
+       DECB
+       BNE EOF2
+       LDAA #$FF
+       STAA 0,X
+       PULA 
+       STAA 1,X
+       PULA
+       STAA 2,X
+       CLR OTRK
+       INC SCTR
+       LDAA SCTR
+       STAA OSCTR
+       LDX #1
+       STX OSIZE
+       LDX #BUFF1 WRITE FD TO DISK
+       BSR DISKWT
+       JMP INPUT2
+       PAGE
+****************************************************
+*DISKWTWRITES THE OUTPUT FILE DEFINED BY OTRK,    *
+*OSCTR,OSIZE AND STARTING AT -X-.                 *
+****************************************************
+DISKWT CLR OCNTR
+OBYTE  LDAA 0,X
+       STX SAVEX
+       JSR WRT
+       LDX SAVEX
+       INX
+       TST OSIZE
+       BNE OBYTE
+       TST OSIZE+1
+       BNE OBYTE
+       RTS
+****************************************************
+*DISKRDREADS THE INPUT FILE DEFINED BY ITRK, ISCTR*
+*AND   ISIZE.  THE FILE IS STORED BEGINNING AT -X-.  *
+****************************************************
+DISKRD CLR ICNTR
+IBYTE  STX SAVEX
+       JSR RI
+       BCS RET
+       LDX SAVEX
+       STAA 0,X
+       INX
+       BRA IBYTE
+RET    RTS
+       PAGE
+****************************************************
+*SEARCHSEARCHES THE FILE DIRECTORY OF THE DISKETTE*
+*IN    THE DRIVE UNIT FOR -FLNAME-.  IF FILENAME IS   *
+*FOUND SEARCH RETURNS -X- = 1ST BYTE OF FCB, AND   *
+*-A-   = 0.  IF FILENAME IS NOT FOUND, SEARCH RETURNS*
+*PNTR  = -X- = 1ST BYTE OF NEXT VACANT FCB , -A- = 1*
+****************************************************
+SEARCH BSR TIMER
+       LDAA #2
+       STAA SCTR
+CP009  CLR ITRK
+       LDX #2
+       STX ISIZE
+       INC SCTR
+       LDAA SCTR
+       STAA ISCTR
+       LDX #BUFF1
+       BSR DISKRD
+       LDX #FLNAME
+       STX FLNM
+       LDX #BUFF1
+CP002  LDAB #5
+CP010  LDAA 0,X
+       INX
+       STX BUFF
+       LDX FLNM
+       CMPA 0,X
+       BNE CP001
+       INX
+       STX FLNM
+       LDX BUFF
+       DECB
+       BNE CP010
+       BSR CP003
+       CLRA
+       RTS
+CP001  LDX #FLNAME
+       STX FLNM
+       LDX BUFF
+CP004   DECB
+       BEQ CP006
+CP005  INX
+       CMPB #$FB
+       BNE CP004
+       CPX #BUFF1+121
+       BNE CP002
+       BRA CP009
+CP006  LDAA #$FF
+       CMPA 0,X
+       BNE CP005
+       BSR CP003
+       STX PNTR
+       LDAA #1
+       RTS
+CP003  LDAB #5
+CP008  DEX
+       DECB
+       BNE CP008
+       RTS
+       SPC 2
+****************************************************
+*TIMER CAUSES A TIME DELAY OF APPROX. 6.8 SECS     *
+****************************************************
+TIMER  LDAA #13
+OTIME  LDX #0
+ITIME  DEX
+       BNE ITIME
+       DECA
+       BNE OTIME
+       RTS
+*
+       END
+

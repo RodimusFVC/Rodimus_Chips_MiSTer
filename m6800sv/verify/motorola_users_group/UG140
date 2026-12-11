@@ -1,0 +1,52 @@
+              OPT     LLE=120
+*            SIR - ATLANTA INC.      1/20/78
+*            AL SHEPPARD
+*
+*        *** SYSTEM SUBROUTINES ***
+*
+*            HIGH/LOW COMPARISON FOR MC6800
+*            DOUBLE PRECISION TWO'S COMPLEMENT
+*
+HLCMP    TSTA            IS DATA POSITIVE?
+              BMI     NEG1    NO, DATA IS NEGATIVE
+*            POSITIVE DATA
+              TST     0,X     IS HIGH LIMIT MINUS
+              BMI     FHIGH   YES, DATA IS HIGH
+              CMPA    0,X     IS DATA .LE. HIGH LIMIT
+              BGT     FHIGH   NO, DATA IS HIGH
+              BNE     POS1    IF EQUAL, THEN CHECK LSB
+              CMPB    1,X     IS DATA .LE. LOW LIMIT
+              BHI     FHIGH   NO, DATA IS HIGH
+POS1      TST     2,X     NOW, TEST LOWER LIMIT
+              BMI     PASS    IF LOW LIMIT NEG., PASS
+              CMPA    2,X     IS DATA .GE. LOW LIMIT
+              BLT     FLOW    NO, DATA IS LOW
+              BNE     PASS    IF EQUAL, THEN CHECK LSB
+*                            OTHERWISE DATA PASSED
+              CMPB    3,X     IS DATA .GE. LOW LIMIT(LSB)
+              BMI     FLOW    NO, DATA IS LOW
+              BRA     PASS    YES, PASS COMPARE
+*            NEGATIVE DATA
+NEG1      TST     2,X     IS LOW LIMIT PLUS
+              BPL     FLOW    YES, DATA IS LOW
+              CMPA    2,X     IS DATA .GE. LOW LIMIT
+              BLT     FLOW    NO, DATA IS LOW
+              BNE     NEG2    IF EQUAL, THEN CHECK LSB
+              CMPB    3,X     IS DATA .GE. LOW LIMIT (LSB)
+              BCS     FLOW    YES, DATA IS LOW
+NEG2      TST     0,X     IS HIGH LIMIT PLUS
+              BPL     PASS    IF HIGH LIMIT PLUS, THEN PASS
+              CMPA    0,X     IS DATA .LE. HIGH LIMIT
+              BGT     FHIGH   NO, DATA IS ERFLOW
+              SEC             SET CARRY FOR FAIL HIGH
+              RTS
+*
+FLOW      SEV             SET OVERFLOW
+              CLC             CLEAR CARRY FOR FAIL LOW
+              RTS
+*
+PASS      CLV             CLEAR OVERFLOW
+              RTS  
+              END
+
+

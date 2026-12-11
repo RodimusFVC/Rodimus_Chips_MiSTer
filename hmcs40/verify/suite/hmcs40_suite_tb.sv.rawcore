@@ -1,0 +1,69 @@
+//============================================================================
+//  hmcs40_suite_tb.sv — Verilator top for the HMCS40 differential suite.
+//  Wraps rtl/cpu/hmcs40/hmcs40.sv with a word-wide program store and a
+//  request/ack ROM model shaped like alpha8201.sv's byte-pair reader
+//  (request -> data+ack a couple of cycles later -> one idle cycle).
+//============================================================================
+module hmcs40_suite_tb (
+    input  wire        clk,
+    input  wire        reset,
+    input  wire        hlt_in,
+    input  wire [3:0]  r0_in, r1_in, r2_in, r3_in, r4_in, r5_in, r6_in, r7_in,
+    input  wire [15:0] d_in,
+    input  wire        int0_in,
+    input  wire        int1_in,
+
+    output wire [10:0] dbg_pc,
+    output wire [9:0]  dbg_op,
+    output wire        dbg_illegal,
+    output wire [3:0]  dbg_a, dbg_b, dbg_x, dbg_y,
+    output wire [15:0] d_out,
+    output wire [3:0]  r0_out, r1_out, r2_out, r3_out, r4_out, r5_out, r6_out, r7_out,
+    output wire        d_we, r_we,
+    output wire [2:0]  r_we_idx,
+    output wire        cen_o
+);
+    // word-addressed program store, poked from C++
+    reg [15:0] prog [0:2047];
+
+    wire        rom_req;
+    wire [11:0] rom_addr;
+    reg  [15:0] rom_data;
+    reg         rom_ack;
+    reg  [15:0] rom_hold;
+    reg  [1:0]  rb_state;
+
+    // machine-cycle clock enable: must be wide enough for the ROM handshake
+    reg [2:0] cendiv;
+    wire      cen = (cendiv == 3'd0);
+    assign    cen_o = cen;
+    always @(posedge clk) if (reset) cendiv <= 3'd1; else cendiv <= cendiv + 3'd1;
+
+    always @(posedge clk) begin
+        if (reset) begin
+            rb_state <= 2'd0; rom_ack <= 1'b0;
+        end else begin
+            rom_ack <= 1'b0;
+            case (rb_state)
+                2'd0: if (rom_req) begin rom_hold <= prog[rom_addr[10:0]]; rb_state <= 2'd1; end
+                2'd1: begin rom_data <= rom_hold; rom_ack <= 1'b1; rb_state <= 2'd2; end
+                2'd2: rb_state <= 2'd0;
+                default: rb_state <= 2'd0;
+            endcase
+        end
+    end
+
+    hmcs40 u_cpu (
+        .clk(clk), .reset(reset), .cen(cen), .hlt_in(hlt_in),
+        .rom_req(rom_req), .rom_addr(rom_addr), .rom_data(rom_data), .rom_ack(rom_ack),
+        .r0_in(r0_in), .r1_in(r1_in), .r2_in(r2_in), .r3_in(r3_in),
+        .r4_in(r4_in), .r5_in(r5_in), .r6_in(r6_in), .r7_in(r7_in),
+        .r0_out(r0_out), .r1_out(r1_out), .r2_out(r2_out), .r3_out(r3_out),
+        .r4_out(r4_out), .r5_out(r5_out), .r6_out(r6_out), .r7_out(r7_out),
+        .d_in(d_in), .d_out(d_out), .d_we(d_we),
+        .r_we(r_we), .r_we_idx(r_we_idx),
+        .int0_in(int0_in), .int1_in(int1_in),
+        .dbg_pc(dbg_pc), .dbg_op(dbg_op), .dbg_illegal(dbg_illegal),
+        .dbg_a(dbg_a), .dbg_b(dbg_b), .dbg_x(dbg_x), .dbg_y(dbg_y)
+    );
+endmodule

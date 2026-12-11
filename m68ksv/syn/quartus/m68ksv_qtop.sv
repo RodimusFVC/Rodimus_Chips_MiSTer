@@ -71,7 +71,8 @@ m68ksv #(.CPU(CPU)) cpu (
     .BG_n(), .BGACK_n(1'b1), .dbg_fin(), .dbg_upc(), .dbg_pc(), .dbg_sr(), .dbg_ir(), .dbg_irc(), .dbg_ra(5'd0),
     .dbg_rd(), .dbg_vbr(), .dbg_sfc(), .dbg_dfc(),
     .A32(a32), .D32_i(din32), .D32_o(dout32), .SIZ(siz), .DSACK_n({dtack_n, dtack_n}), .STERM_n(1'b1), .AVEC_n(vpa_n),
-    .CDIS_n(mode), .RMC_n(rmc_n), .ECS_n(ecs_n), .OCS_n(ocs_n), .DBEN_n(dben_n), .IPEND_n(ipend_n), .dbg_cacr(), .dbg_caar()
+    .CDIS_n(mode), .RMC_n(rmc_n), .ECS_n(ecs_n), .OCS_n(ocs_n), .DBEN_n(dben_n), .IPEND_n(ipend_n), .dbg_cacr(), .dbg_caar(),
+    .ev_cmp(), .cmp_reg(), .cmp_imm(), .ev_rte()       // FD1094 events (2026-11-26): open, as the debug outputs
 );
 `endif
 

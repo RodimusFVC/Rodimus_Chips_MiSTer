@@ -588,6 +588,10 @@ terms; the 68000 / 68010 ROM contents are byte-identical).
   clk / 4. 2026-11-16: `verify/tb/amiga020.cpp` (`verify/amiga020_build.sh`) - the Amiberry / WinUAE behaviour cases
   (section 7.4) with the logged values and WinUAE's rules (`verify/tb/winuae020.h`, shared with `mus020`'s
   classification).
+- 2026-11-26 (section 11): `verify/tb/fdev.cpp` (`verify/fdev_build.sh`) - the FD1094 events against MAME's m68000 /
+  m68008 callbacks in bus-cycle lockstep, `verify/tools/fdev_mutants.py`; `verify/tb/abeq.cpp` + `abeq_top.sv`
+  (`verify/abeq_build.sh`) - clock-exact A/B equivalence of two trees (every output, every clock); `verify/tools/lint.sh`,
+  `verify/tools/gates.sh` (every gate that runs without the suite / fx68k), `verify/tools/mkpool.py` (stand-in pool).
 
 ## 9. Parameter values
 
@@ -608,3 +612,44 @@ reads of initialised arrays with `romstyle "M10K"` (all entries written; RES = 1
 `romstyle "logic"`), register file as MLAB arrays with a
 registered read address and no init, no memory read inside a function, plain `+` / `-` for every adder. The delivered
 single file is `rtl/m68ksv_all.sv` (`verify/tools/mkall.sh` builds it and runs the pre-compile grep check).
+
+## 11. FD1094 execution events (2026-11-26, owner "Option A")
+
+The Hitachi FD1094 (an encrypted 68000: Sega System 16A / 16B / 18 / 24 / X-Board / Out Run) changes its decryption
+state on reset, IACK and two *execution* events: CMPI.L #imm,Dn and RTE. The decrypt stage `fd1094` (chips repo)
+takes them as one-clk strobes; reset and IACK come from the pool bus, these two from the CPU:
+
+| Output | Meaning | Valid |
+|---|---|---|
+| `ev_cmp` | CMPI.L #imm,Dn executed (opcode 0C80-0C87) | one-clk strobe |
+| `cmp_reg[2:0]` | n of Dn (= IR[2:0]) | with `ev_cmp` |
+| `cmp_imm[31:0]` | the immediate: {IM[31:16] (high word), IRC (low word)} | with `ev_cmp` |
+| `ev_rte` | RTE executed (supervisor) | one-clk strobe |
+
+**Where (MAME's points, in bus-cycle terms).** MAME's m68000 (`m68000gen.py`, the real microcode) calls cmpild at T1 of
+micro-word 2b9 (o#w1) - the word that starts the read *after* the immediate's low word, i.e. after cycle "imm low" and
+before the next opcode fetch - with `(m_dt & 0xffff0000) | m_dbin`; rte at T1 of 12a (rtr1), RTE's first word, before
+its stack reads. MAME performs each access at its micro-word's bus end, so the accesses before the callback see the
+old FD1094 state and the ones after it the new one. m68ksv's equivalents (no MAME micro-addresses here, the microcode
+is our own): CMPI.L #imm,Dn runs `IMML` (the long-immediate routine) then `RDY2`; IMML's third word (`IMML_3`) starts the
+read after the immediate's low word, so the strobe marks the e0 that starts `IMML_3`; RTE's strobe marks the e0 that
+starts the RTE routine from a dispatch. Both come one clk after that e0 (the cycle's S0); the BIU takes that cycle's
+address at e1 and asserts AS at e2, so the strobe is visible at least one clk before the address of the first access
+that must see the new state, and after the last access that must see the old one has delivered its data (e3 before).
+
+**Never for an opcode that does not execute.** The words are reached only after a dispatch to the instruction itself:
+an interrupt / trace / privilege / illegal / line-A/F dispatch (the opcode sits in IRN / IR and is refetched later), a
+group-0 fault before the word, a prefetched opcode after a taken branch: none of them reaches `IMML_3` / `RTE`. The
+opcode tested is `ir_nx` (the IR of the micro-word starting at this e0: a dispatch loads IR at that edge). `IMML_3` is
+shared by every long-immediate instruction (ORI / ANDI / SUBI / ADDI / EORI / CMPI .L, any EA): the IR test keeps only
+CMPI.L to Dn. RTE also needs `fin_q` (entered from a dispatch): the 68020 re-enters RTE20 after a throwaway frame
+(format 1) - still one RTE. The top masks both strobes while reset is applied (the reset flush runs an e0 whose word never
+executes). 68010 / 68020: the same rule on their own ROMs (`UE10_*` / `UE20_*`; a format-8 / format-B RTE that resumes
+CMPI.L before `IMML_3` gives its event then, once); checked against MAME only on the 68000 family (MAME's Musashi has no
+FD1094 callbacks).
+
+**No microcode change.** The generator only names the word (`L('IMML_3')`) and writes three constant pairs into the
+package (`UE0_CMPL` / `UE0_RTE` for the compacted 68000-family ROM, `UE10_*`, `UE20_*`); `m68ksv_urom.sv` /
+`m68ksv_drom.sv` are byte-identical, the microword is still 93 / 110 / 126 bits. Cost: two flip-flops, an 11-bit
+micro-address compare and a 13 / 16-bit opcode compare per event (#unverified estimate: about 10-15 ALMs; open outputs
+are trimmed by Quartus - the Quartus test top leaves them open, so its numbers do not change).

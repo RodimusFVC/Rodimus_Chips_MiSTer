@@ -1,0 +1,155 @@
+
+
+
+
+       NAM BINAT
+*
+*      TESTPROGRAM FOR BINA ON THE EXORCISER
+*      *************************************
+*
+*        1. LOAD AND SET A BREAKPOINT AT NOP /13F/
+*        2. START AT PC = $100
+*        3. SET VALUE INTO A , BASE INTO B AND
+*           # OF CHAR. INTO ADDR. 10F USING MAID
+*        4. THE RESULT WILL BE PRINTED AUTOMATICALLY
+*        5. REPEAT FROM 3.
+*
+       ORG $100
+       OPT O,NOG
+       BRA BINAT
+       RMB 10 STACK AREA
+STCK   RMB 1
+       FDB BUFTS POINTER TO BUFFER
+CHARNR FCB 8 DEFAULT # OF CHAR.
+MSG    FCC /RESULT FROM BINA BUFFER ==> /
+       SPC 3
+BUFTS  RMB $10
+       SPC 3
+BINAT  LDS #STCK
+       NOP BREAKPOINT,SET A,B AND CHARNR
+       JSR BINA
+       SPC 1
+       LDX #MSG
+       JSR $FA33 EXBUG RESULT-PRINTOUT
+       BRA BINAT
+       SPC 3
+       ORG $200
+       PAGE
+*      NAM BINA
+       SPC 2
+************************************************
+*      REENTRANT SUBROUTINE TO CONVERT ONE BYTE     *
+*      BINARY VALUE TO ASCII CHARACTERS IN ANY BASE *
+************************************************
+*
+*
+*      JANOS JARAI , MARCH 1977
+*
+*
+*      CALLING SEQUENCE:
+*           ENTER # OF CHARACTERS INTO STACK
+*           POINTER TO BUFFER INTO STACK
+*           BINARY VALUE INTO A
+*           BASE /RADIX OF CONV./ INTO B
+*
+*      NOTE : # OF CHARACTERS IS NORMALLY...FOR BASE
+*                                     8          2
+*                                     3          8
+*                                     3          10
+*                                     2          16
+*
+*      RESULTS: CHARACTERS + EOT IN THE BUFFER
+*               REGISTERS ARE NOT SAVED
+*               CLEAN THE STACK AFTER IT !
+*               (POINTER & # OF CHAR. ARE UNCHANGED)
+*
+       SPC 1
+BINA   PSHB SAVE BASE
+       TSX
+       LDAB 5,X SET CHAR. COUNTER
+       PSHB
+       SPC 1
+       DEX
+       ADDB 5,X CALCULATE END OF BUFFER +1
+       STAB 5,X
+       BCC EOTXT
+       INC 4,X
+       SPC 2
+*      THE STACK LOOKS LIKE: +0....CHAR. COUNTER
+*                            +1....BASE
+*                            +2....RETURN ADDR. HIGH
+*                            +3....RETURN ADDR. LOW
+*                            +4....BUFFER POINTER HIGH
+*                            +5....BUFFER POINTER LOW
+*                            +6....# OF CHAR.
+       SPC 1
+       PAGE
+EOTXT  LDX 4,X EOT AT THE END OF BUFFER
+       LDAB #4
+       STAB X
+       SPC 1
+       TSX
+GB     LDAB 1,X GET BASE
+       JSR DIV8 DIVIDE VALUE BY BASE
+       SPC 1
+       CMPB #9 IS IT A # OR A CHAR.?
+       BLE DECI
+       ADDB #'A-$A ASCII BIAS
+       BRA TS
+DECI   ADDB #'0
+       SPC 1
+TS     TSX
+       TST 5,X BUILD NEXT ADDRESS
+       BNE LO
+       DEC 4,X
+LO     DEC 5,X
+       SPC 1
+       LDX 4,X GET BUFFER POINTER
+       STAB X CHAR. INTO BUFFER
+       TSX
+       DEC X ALL CHARACTERS ?
+       BGT GB
+       SPC 1
+OKBINA INS CLEAN STACK
+       INS
+       SPC 1
+       RTS
+       PAGE
+*      NAM DIV8
+*
+*      REENTRANT SUBROUTINE FOR INTEGER DIVISION
+*      *****************************************
+*
+*
+*      JANOS JARAI , MARCH 1977
+*
+*      CALLING: DIVIDEND IN A , DIVISOR IN B
+*      RESULTS: QUOTIENT IS RETURNED IN A 
+*               REMAINDER IN B
+*               X IS DESTROYED
+*
+       SPC 2
+DIV8   PSHB SAVE DIVISOR
+       LDAB #8 SET BIT COUNTER
+       PSHB
+       CLRB
+       TSX
+       SPC 1
+BIT    ASLA GET ONE BIT
+       ROLB
+       CMPB 1,X B-DIV.= ?
+       BLT ADJ
+       SPC 1
+       SUBB 1,X B-DIV.=REMAINDER
+       INCA A WILL BE QUOTIENT
+ADJ    DEC X ADJUST BIT COUNTER
+       BGT BIT
+OKDIV  INS OK, CLEAN STACK
+       INS
+       SPC 1
+       RTS
+       SPC 5
+*      NAM END
+       SPC 2
+       END
+

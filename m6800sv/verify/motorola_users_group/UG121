@@ -1,0 +1,578 @@
+
+
+
+       NAM PRMBUG 
+*      PRMBUG II 
+*      MIKBUG REPLACEMENT WITH ACIA I/O
+*      B. F. SEDLACK - ALBUQUERQUE, NM 
+*      VER. 1.3C 
+       SPC 1
+*      L LOAD
+*      P PUNCH 
+*      R DISPLAY REG.
+*      J JUMP (PC) 
+*      X BINARY LOAD 
+*      B BINARY PUNCH
+*      D DISK BOOT (MSI) 
+*      G XXXX GO TO ADDRESS
+*      M XXXX MEMORY CHANGE
+*      N XXXX MEMORY CHANGE (OLD)
+*      Z XXXX XXXX XX BLOCK MEM. CHANGE
+*      C XXXX XXXX XXXX BLOCK MEM. COPY
+       SPC 1
+ACIAS  EQU $8004 ACIA STATUS (CONTROL) 
+ACIAD  EQU $8005 ACIA DATA 
+       SPC 1
+       ORG $E000
+IO     LDX IOV IRQ VECTOR 
+       JMP 0,X
+       SPC 1
+POWDWN LDX NIO NMI VECTOR 
+       JMP 0,X
+       SPC 1
+LOAD   BRA LOAD0
+       FDB $0101,$0101
+LOAD0  JSR LOADSB READER ON
+LOAD3  BSR INCH
+       CMPA #'S
+       BNE LOAD3
+       BSR INCH 
+       CMPA #'9
+       BEQ LOAD21 
+       CMPA #'1
+       BNE LOAD3
+       CLR CKSM 
+       BSR BYTE 
+       SUBA #2 
+       STAA BYTECT 
+       BSR BADDR
+LOAD11 BSR BYTE 
+       DEC BYTECT 
+       BEQ LOAD15 
+       STAA 0,X
+       INX
+       BRA LOAD11 
+LOAD15 INC CKSM 
+       BEQ LOAD3
+LOAD19 LDAA #'?
+       BSR OUTCH
+LOAD21 JMP JMPRTN 
+       SPC 1
+BADDR  BSR BYTE
+       STAA XHI
+       BSR BYTE 
+       STAA XLOW 
+       LDX XHI
+       RTS
+       SPC 1
+BYTE   BSR INHEX
+BYTE2  ASLA 
+       ASLA
+       ASLA
+       ASLA
+       TAB
+       BSR INHEX
+       ABA
+       TAB
+       ADDB CKSM 
+       STAB CKSM 
+       RTS
+       SPC 1
+OUTHL  LSRA 
+       LSRA
+       LSRA
+       LSRA
+OUTHR  ANDA #$F 
+       ADDA #$30 
+       CMPA #$39 
+       BLS OUTCH
+       ADDA #$7
+OUTCH  JMP OUTEEE
+INCH   JMP INEEE
+       SPC 1
+PDATA2 BSR OUTCH
+       INX
+PDATA1 LDAA 0,X
+       CMPA #4 
+       BNE PDATA2 
+       RTS
+       SPC 1
+CHANGE BSR BADDR
+CHA51  LDX #AUXPMT+1 
+       BSR PDATA1 
+       LDX #XHI 
+       BSR OUT4HS 
+       LDX XHI
+       BSR OUT2HS 
+       STX XHI
+       BSR INCH 
+       CMPA #$20 
+       BNE CHA51
+       BSR BYTE 
+       DEX
+       STAA 0,X
+       CMPA 0,X
+       BEQ CHA51
+       BRA LOAD19 
+       SPC 1
+INHEX  BSR INCH
+INHEX2 SUBA #$30 
+       BMI LOAD21 
+       CMPA #$09 
+       BLE IN1HG
+       CMPA #$11 
+       BMI LOAD21 
+       CMPA #$16 
+       BGT LOAD21 
+       SUBA #7 
+IN1HG  RTS 
+       SPC 1
+OUT2H  LDAA 0,X 
+OUT2HA PSHA
+       BSR OUTHL
+       PULA
+       INX
+       BRA OUTHR
+       SPC 1
+OUT4HS BSR OUT2H
+OUT2HS BSR OUT2H
+       SPC 1
+OUTS   LDAA #$20 
+       BRA OUTCH
+       SPC 1
+START  LDX #CONTRL 
+       STX RETURN 
+       NOP
+       NOP
+       LDX #STACK RESTART 
+       STX SP 
+*      INIT ACIA 
+       LDAA #$17 MASTER RESET
+       STAA ACIAS
+CONTRL LDAA #$15 30 CPS
+       STAA ACIAS
+       CLR OUTSW
+       CLR PUNFLG 
+       LDS SP 
+       LDX #AUXPMT
+       BSR PDATA1 
+       JSR INEEE
+       LDX #TABLE COMMAND LOOK-UP 
+MORE   CMPA 0,X
+       BEQ FOUND COMMAND FOUND
+       INX
+       INX
+       INX
+       CPX #TBLEND
+       BNE MORE 
+JMPRTN LDX RETURN PROGRAM RETURN
+       JMP 0,X
+       SPC 1
+FOUND  BSR OUTS OUTPUT BLANK 
+       LDX 1,X COMMAND JUMP 
+       JMP 0,X
+       SPC 1
+SFE    STS SP
+       TSX
+       TST 6,X
+       BNE *+4
+       DEC 5,X
+       DEC 6,X
+PRINT  LDX SP
+       INX
+       BSR OUT2HS 
+       BSR OUT2HS 
+       BSR OUT2HS 
+       BSR OUT4HS 
+       BSR OUT4HS 
+       LDX #SP
+       BSR OUT4HS 
+       BRA JMPRTN 
+       SPC 1
+*      COMMAND TABLE 
+TABLE  FCB 'G 
+       FDB GOTO 
+       FCB 'M 
+       FDB MEMCHG 
+       FCB 'R 
+       FDB PRINT
+       FCB 'L 
+       FDB LOAD 
+       FCB 'P 
+       FDB PUNCH
+       FCB 'X 
+       FDB BILOAD 
+       FCB 'B 
+       FDB BIPNCH 
+       FCB 'C 
+       FDB MEMCPY 
+       FCB 'Z 
+       FDB MEMBLK 
+       FCB 'D 
+       FDB $FC00 DISK BOOT
+       FCB 'J 
+       FDB EXEC 
+       FCB 'N 
+       FDB CHANGE 
+*      SPACE FOR CUSTOM COMMANDS 
+       FCB $FF  NOTE: REST OF TABLE IS ALL
+       FDB $FFFF .     ONE'S TO ALLOW FUTURE
+       FCB $FF  .     EPROM BURNING OF REQUIRED
+       FDB $FFFF .     DATA
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF 
+       FDB $FFFF
+       FCB $FF
+       FDB $FFFF
+       FCB $FF
+       FDB $FFFF
+       FCB $FF
+       FDB $FFFF
+TBLEND EQU *
+       ORG $E18D
+*      JUMP TO PROGRAM 
+GOTO   JSR BADDR
+       JSR WAIT 
+       LDX #CRLF
+       JSR PDATA1 CR/LF 
+       LDX XHI
+       JMP 0,X
+CRLF   FCB $0D,$0A,0,0,4
+AUXPMT FCB $13,$A,$D,$14,,,,'*,4
+INEEE  BSR INCHP 
+       ANDA #$7F 
+       CMPA #$7F RUBOUT? 
+       BEQ INEEE DELETE 
+       CMPA #$0F CONT O? 
+       BNE INOUT NO.
+       COM OUTSW ECHO ON/OFF
+INOUT  TST OUTSW 
+       BEQ OUTEEE ECHO INPUT
+       RTS
+INCHP  LDAA ACIAS INPUT W/PARITY
+       ASRA
+       BCC INCHP NOT READY
+       LDAA ACIAD
+       RTS
+EXEC   LDX $A048 JUMP PC
+       JMP 0,X
+       NOP
+OUTEEE PSHB
+       LDAB ACIAS CHAR IN ACIA?
+       BITB #1 
+       BEQ OUTC1 NO.
+       PULB
+       BRA INBRK YES. BREAK 
+OUTC1  LDAB ACIAS 
+       BITB #02 OUTPUT READY?
+       BEQ OUTC1 NO.
+       STAA ACIAD
+       PULB
+       RTS
+INBRK  PSHA
+       LDAA ACIAD GET CHAR 
+       CMPA #3 CONT C? 
+       BEQ PULJMP 
+       PULA
+       PSHB
+       BRA OUTC1 BACK TO OUTEEE 
+PULJMP PULA
+       JMP JMPRTN 
+       SPC 1
+*      RESTART VECTORS 
+       FDB IO IRQ 
+       FDB SFE SWI
+       FDB POWDWN NMI 
+       FDB START RESTART
+       SPC 1
+*      PUNCH P NNNN NNNN 
+PUNCH  JSR INADDR
+       JSR WAIT GET ADR'S AND WAIT
+       LDAA #$12 
+       BSR OUTEEE 
+       LDX BEGA 
+       STX TW 
+PUN11  LDAA ENDA+1
+       SUBA TW+1 
+       LDAB ENDA 
+       SBCB TW 
+       BNE PUN22
+       CMPA #16
+       BCS PUN23
+PUN22  LDAA #15 
+PUN23  ADDA #4
+       STAA MCONT
+       SUBA #3 
+       STAA TEMP 
+       LDX #MTAPE1
+       JSR PDATA1 
+       CLRB
+       LDX #MCONT 
+       BSR PUNT2
+       LDX #TW
+       BSR PUNT2
+       BSR PUNT2
+       LDX TW 
+PUN32  BSR PUNT2 
+       DEC TEMP 
+       BNE PUN32
+       STX TW 
+       COMB
+       PSHB
+       TSX
+       BSR PUNT2
+       PULB
+       LDX TW 
+       DEX
+       CPX ENDA 
+       BNE PUN11
+       TST PUNFLG 
+       BEQ PUNS 
+       LDX RETURN 
+       JMP 0,X
+       SPC 1
+PUNS   LDAA #'S
+       JSR OUTEEE 
+OUT9   LDAA #'9
+       JSR OUTEEE 
+AUXJMP JMP JMPRTN 
+       SPC 1
+*      2 HEX AND UP-DATE CKSUM 
+PUNT2  ADDB 0,X 
+       JMP OUT2H
+       SPC 1
+MTAPE1 FCB $0D,$0A,0,0,'S,'1,4
+       SPC 1
+*      TWO ADDRESS INPUT 
+INADDR JSR BADDR
+       STX BEGA 
+       JSR OUTS 
+       JSR BADDR
+       STX ENDA 
+       RTS
+       SPC 1
+*      WAIT ROUTINE
+WAIT   JSR INEEE
+       CMPA #3 CONT C? 
+       BEQ AUXJMP YES. QUIT 
+       CMPA #$0D CR? 
+       BNE WAIT NO. LOOP
+       RTS
+       SPC 1
+*      TURN READER ON
+LOADSB LDAA #$11 
+       JSR OUTEEE 
+       LDAA #$55 RELAY ON
+       STAA ACIAS
+       COM OUTSW ECHO OFF 
+       RTS
+       SPC 1
+*      LOAD BINARY TAPE
+BILOAD BSR LOADSB 
+BILD   BSR INPUT
+       CMPA #'X
+       BNE BILD 
+       BSR INPUT
+       CMPA #'1
+       BEQ RDBLCK 
+       CMPA #'9
+       BNE BILD 
+       BRA NOCHNG 
+RDBLCK CLR CKSM 
+       BSR INPUT
+       TAB
+       INCB
+       BSR INPUT
+       STAA TW 
+       BSR INPUT
+       STAA TW+1 
+       LDX TW 
+STBLCK BSR INPUT
+       STAA 0,X
+       NOP
+       CMPA 0,X
+       BNE NOCHNG 
+       INX
+       DECB
+       BNE STBLCK 
+       BSR INPUT
+       INC CKSM 
+       BEQ BILD 
+NOCHNG JMP JMPRTN 
+       SPC 1
+INPUT  JSR INCHP 
+       PSHA
+       ADDA CKSM 
+       STAA CKSM 
+       PULA
+       RTS
+       SPC 1
+*      BINARY PUNCH
+BIPNCH JSR INADDR 
+       JSR WAIT 
+       LDAA #$12 PUNCH ON
+       JSR OUTEEE 
+       LDX BEGA 
+       STX TW 
+PUND10 LDAB ENDA+1 
+       SUBB TW+1 
+       LDAA ENDA 
+       SBCA TW 
+       BEQ PUND25 
+       LDAB #$FF 
+PUND25 LDAA #'X
+       JSR OUTEEE 
+       LDAA #'1
+       JSR OUTEEE 
+       PSHB
+       CLRB
+       TSX
+       BSR PUN
+       PULA
+       INCA
+       STAA TEMP 
+       LDX #TW
+       BSR PUN
+       BSR PUN
+       LDX TW 
+PUND30 BSR PUN
+       DEC TEMP 
+       BNE PUND30 
+       STX TW 
+       COMB
+       PSHB
+       TSX
+       BSR PUN
+       PULB
+       LDX TW 
+       DEX
+       CPX ENDA 
+       BNE PUND10 
+       TST PUNFLG
+       BEQ PUNX
+       LDX RETURN
+       JMP 0,X
+PUNX   LDAA #'X
+       JSR OUTEEE 
+       JMP OUT9 
+*      PUNCH BINARY BYTE 
+PUN    LDAA 0,X 
+       JSR OUTEEE 
+       ADDB 0,X
+       INX
+       RTS
+*      MEMORY LOAD Z NNNN NNNN DD
+MEMBLK JSR INADDR 
+       JSR OUTS 
+       JSR BYTE 
+       TAB
+       JSR WAIT 
+       LDX BEGA 
+MLOAD  STAB 0,X 
+       CPX ENDA 
+       BEQ ENDC 
+       INX
+       BRA MLOAD
+*      MEMORY COPY C NNNN NNNN XXXX
+MEMCPY JSR INADDR 
+       JSR OUTS 
+       JSR BADDR
+       STX TW 
+       JSR WAIT 
+MCOPY  LDX BEGA
+       LDAA 0,X
+       LDX TW 
+       STAA 0,X
+       INX
+       STX TW 
+       LDX BEGA 
+       CPX ENDA 
+       BEQ ENDC 
+       INX
+       STX BEGA 
+       BRA MCOPY
+*      MEMORY CHANGE M AAAA DD NN
+MEMCHG JSR BADDR
+       JSR OUTS 
+CHANG  LDX XHI 
+       JSR OUT2HS 
+       DEX
+CHA1   JSR INEEE
+       CMPA #$0A LF? 
+       BEQ LF 
+       CMPA #$5E UP ARROW? 
+       BEQ UA 
+       CMPA #$0D CR? 
+       BEQ ENDC 
+       JSR INHEX2 
+       JSR BYTE2
+       STAA 0,X
+       CMPA 0,X
+       BEQ CHA1 OK
+ENDC   JMP JMPRTN 
+LF     INX
+       BRA UA1
+UA     LDAA #$0A 
+       JSR OUTEEE 
+       DEX
+UA1    STX XHI 
+       LDX #AUXPMT+2
+       JSR PDATA1 
+       LDX #XHI 
+       JSR OUT4HS 
+       BRA CHANG
+*      OUTPUT CR/LF
+PCRLF  LDX #CRLF
+       JMP PDATA1
+*      EPROM RESTART VECTORS 
+       ORG $E3F8
+       FDB IO IRQ 
+       FDB SFE SWI
+       FDB POWDWN NMI 
+       FDB START RESTART
+*      STORAGE AREA (STACK)
+       ORG $A000
+IOV    RMB 2 
+BEGA   RMB 2
+ENDA   RMB 2
+NIO    RMB 2 
+SP     RMB 2
+TEMP   EQU *
+CKSM   RMB 1
+MCONT  EQU * 
+BYTECT RMB 1
+XHI    RMB 1 
+XLOW   RMB 1
+SAVE   RMB 1
+TW     RMB 2
+TW1    RMB 2 
+TW2    RMB 2 
+TW3    RMB 2 
+OUTSW  RMB 1 
+RETURN RMB 2
+PUNFLG RMB 1
+       RMB 39 
+STACK  RMB 1 
+       END
+

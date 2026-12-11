@@ -1,0 +1,603 @@
+
+
+       NAM PDP8EM
+*
+*         THIS PROGRAM EMULATES A PDP8 COMPUTER
+*         (4K MEMORY - TELETYPE - HIGH SPEED
+*         PERFORATED TAPE READER).
+*         EVERY PROGRAM WRITTEN FOR A PDP 8
+*         COMPUTER WILL RUN ON THE EXORCISER
+*         (BIN LOADER, ASSEMBLER, FOCAL, ETC...).
+*         IT INCLUDES A MONITOR SIMULATING THE
+*         MAJOR FUNCTION SWITCHES OF THE PDP8 (LOAD
+*         ADDRESS, EXAMINE, DEPOSIT, START, SWITCH
+*         REGISTER, HALT, LOOK THE CONTENTS OF ACC).
+*
+*         BY D. RIBOT, LABORATOIRE D ELECTRONIQUE,
+*         FACULTE DES SCIENCES, RABAT, MOROCCO
+*
+*         MONITOR FUNCTIONS :
+*         -------------------
+*         LOAD ADDRESS : TYPE "LXXXX"
+*         EXAMINE : TYPE "E"
+*                   ANSWER "XXXX YYYY"
+*         DEPOSIT : TYPE "D"
+*                   ANSWER "XXXX"
+*                   TYPE "YYYY"
+*         START : TYPE "S"
+*         LOAD SWITCH REGISTER : TYPE "CYYYY"
+*         LOOK ACC : TYPE "A"
+*                    ANSWER "YYYY"
+*         HALT : PRESS THE ABORT SWITCH (RETURNS
+*                CONTROL TO MONITOR)
+*         YYYY : CONTENTS
+*         XXXX : ADDRESS
+*
+*         EXECUTION OF THE HALT MICROINSTRUCTION
+*         WILL RETURN CONTROL TO MONITOR.
+*
+*         THE EMULATOR ENABLES THE USE OF INTERRUPTS
+*         (TELETYPE, KEYBOARD, PAPER TAPE READER).
+       PAGE
+*         START MONITOR
+*
+*         ABORT SWITCH (NMI) WILL RETURN
+*         CONTROL TO MONITOR.
+       ORG $2500
+       LDX #$2500
+       STX $FFFC
+       JSR $EB04
+*         READ CONTROL CHARACTER
+MON1   JSR LIGNE
+       JSR INPUT
+       CMP A #$43
+       BEQ MONC
+       CMP A #$4C
+       BEQ MONL
+       CMP A #$44
+       BEQ MOND
+       CMP A #$LOAD ADDRESS
+MONL   JSR LIT
+       LDX BUFF
+       STX PC
+       BRA MON1
+       SPC 1
+*         D : DEPOSIT
+MOND   LDX PC
+       STX BUFF
+       JSR TYPE
+       JSR BLANC
+       JSR LIT
+       LDX PC
+       STX MEM
+       JSR TRANS
+       LDX BUFF
+       STX M2
+       JSR ECR
+MON2   LDX #PC
+       STX MEM
+       JSR INC
+       JMP MON1
+       SPC 1
+*         E : EXAMINE
+MONE   LDX PC
+       STX BUFF
+       JSR TYPE
+       JSR BLANC
+       LDX PC
+       STX MEM
+       JSR TRANS
+       JSR LEC
+       LDX M2
+       STX BUFF
+       JSR TYPE
+       JMP MON2
+       SPC 1
+*         S : START EXECUTION
+*         CLEAR FLAGS - JUMP FETCH
+MONS   LDA A $FCF5
+       LDA A $EC04
+FINS   LDA A $FCF4
+       BIT A #2
+       BEQ FINS
+       CLR FTY
+       CLR FT1
+       CLR FLAI1
+       CLR FLAI2
+       JMP FETCH
+       SPC 1
+*         SUBPROGRAMS MONITOR
+       SPC 1
+*         READ OCTAL NUMBER (4 DIGITS)
+LIT1   JSR INPUT
+       AND A #7
+       STA A BUFF+1
+       JSR INPUT
+       AND A #7
+       ASL BUFF+1
+       ASL BUFF+1
+       ASL BUFF+1
+       ADD A BUFF+1
+       ASL A
+       ASL A
+       STA A BUFF+1
+       RTS
+LIT    JSR LIT1
+       LDA A BUFF+1
+       STA A BUFF
+       JMP LIT1
+       SPC 1
+*         TYPE OCTAL NUMBER (4 DIGITS)
+TYPE1  LDA A BUFF
+       LSR A
+       LSRUTPUT
+       SPC 1
+*         WRITE : SPACE
+BLANC  LDA A #$20
+       JMP OUTPUT
+BUFF   RMB 2
+       PAGE
+*         INTERPRETER
+*         MACHINE CODES PDP-8
+       SPC 1
+*         SUBPROGRAMS INTERPRETER
+       SPC 1
+*         READ MEMORY
+       ORG $2000
+LEC    LDX MEM
+       LDA A X
+       STA A M2
+       INX
+       LDA A X
+       STA A M2+1
+       RTS
+       SPC 1
+*         WRITE MEMORY
+ECR    LDX MEM
+       LDA A M2
+       STA A X
+       INX
+       LDA A M2+1
+       STA A X
+       RTS
+       SPC 1
+*         INCREMENT VARIABLE
+INC    LDX MEM
+       LDA A X
+       INX
+       LDA B X
+       ADD B #4
+       BCC INC1
+       ADD A #4
+INC1   STA B X
+       DEX
+       STA A X
+       RTS
+       SPC 1
+*         COMMON VARAIABLES
+MEM    RMB 2
+M2     RMB 2
+       SPC 1
+*         COMPUTE MEMORY ADDRESS
+TRANS  STA A ARES
+       LDA A MEM
+       LSR A
+       LSR A
+       LSR A
+       STA A MEM
+       LDA A MEM+1
+       ROR A
+       STA A MEM+1
+       LDA A ARES
+       RTS
+       SPC 1
+*         INTERPRETER VARIABLES
+ARES   RMB 1
+ACC    RMB 2
+PC     RMB 2
+SWR    RMB 2
+LINK   RMB 1
+RINS   RMB 2
+AOP    RMB 2
+FLAI1  RMB 1
+FLAI2  RMRUPT
+FT3    TST FLAI2
+       BNE IRQ2
+       TST FLAI1
+       BEQ IRQ3
+       LDA A #1
+       STA A FLAI2
+       BRA IRQ3
+IRQ2   LDA A $FCF4
+       ASR A
+       BCS IRQ4
+       LDA A FTY
+       BNE IRQ4
+       LDA A $EC05
+       BMI IRQ4
+       BRA IRQ3
+IRQ4   LDA A #$80
+       STA A M2
+       CLR M2+1
+       CLR FLAI1
+       CLR FLAI2
+       JMP EXEC
+       SPC 1
+*         FETCH
+IRQ3   LDX PC
+       STX MEM
+       STX AOP
+       JSR TRANS
+       JSR LEC
+       LDX #PC
+       STX MEM
+       JSR INC
+       SPC 2
+*            EXECUTE INSTRUCTION
+EXEC   LDA A M2
+       STA A RINS
+       LDA B M2+1
+       STA B RINS+1
+       AND A #$E0
+       CMP A #$E0
+       BNE EXEC1
+       JMP OPR
+EXEC1  CMPA #$C0
+       BNE EXEC2
+       JMP IOT
+       SPC 1
+*         MEMORY REFERENCE INSTRUCTION
+*         INDIRECT ADDRESSING
+       LDX AOP
+       STX MEM
+       JSR TRANS
+       TST AOP
+       BNE EXEC6
+       LDA A AOP+1
+       AND A #$E0
+       CMP A #$20
+       BNE EXEC6
+       JSR INC
+EXEC6  JSR LEC
+       LDX M2
+       STX AOP
+*         FETCH OPERATION CODE
+EXEC5  LDA A RINS
+       AND A #$E0
+       STA A SKP
+       CMP A #$A0
+       BEQ EJMP
+       LDX AOP
+       STX MEM
+       JSR TRANS
+       LDA A SKP
+       CMP A #$80
+       BEQ EJMS
+       CMP A #$60
+       BEQ EDCA
+       CMP A #$40
+       BEQ EISZ
+       JSR LEC
+       LDA A SKP
+       CMP A #$20
+       BEQ ETAD
+       LDA A ACC
+       AND A M2
+       STA A ACC
+       LDA A ACC+1
+       AND A M2+1
+       STA A ACC+1
+       JMP FETCH
+       SPC 1
+*         5 : JMP
+EJMP   LDX AOP
+       STX PC
+       JMP FETCH
+       SPC 1
+*         4 : JMS
+EJMS   LDX PC
+       STX M2
+       JSR ECR
+       LDX #AOP
+       STX MEM
+       JSR INC
+       LDX AOP
+       STX PC
+       JMP FETCH
+       SPC 1
+*         3 : DCA
+EDCA   LDX ACC
+       STX M2
+       JSR ECR
+       CLR ACC
+       CLR ACC+1
+       JMP FETCH
+       SPC 1
+*         2 : ISZ
+EISZ   JSR INC
+       JSR LEC
+       LDA A M2
+       TST A
+       BEQ EISZ1
+       JMP FETCH
+ETRUCTIONS
+OPR    LDA A RINS
+       AND A #$10
+*         GROUP ??
+       TST A
+       BEQ G1
+       JMP G2
+       SPC 1
+*         GROUP 1 OPR
+G1     LDA A RINS
+       AND A #$8
+       TST A
+       BNE OCLA
+RCLA   LDA A RINS
+       AND A #4
+       TST A
+       BNE OCLL
+RCLL   LDA A RINS+1
+       AND A #$80
+       TST A
+       BNE OCMA
+RCMA   LDA A RINS+1
+       AND A #$40
+       TST A
+       BNE OCML
+A      ACC
+       LDA A ACC+1
+       COM A
+       AND A #$FC
+       STA A ACC+1
+       BRA RCMA
+       SPC 1
+OCML   COM LINK
+       BRA RCML
+       SPC 1
+OIAC   LDX #ACC
+       STX MEM
+       JSR INC
+       BCC OIAC1
+       COM LINK
+OIAC1  BRA RIAC
+ORAR   BSR SRAR
+       LDA A RINS+1
+       AND A #8
+       TST A
+       BEQ RRAR
+       BSR SRAR
+       BRA RRAR
+       SPC 1
+SRAR   ROL LINK
+       ROR ACC
+       LSR ACC
+       LSR ACC
+       ROR ACC+1
+       ASL ACC
+       ASL ACC
+       LSR ACC+1
+       LSR ACC+1
+       BCC SRAR1
+       CLR LINK
+       COM LINK
+       BRA SRAR2
+       SPC 1
+SRAR1  CLR LINK
+SRAR2  ASL ACC+1
+       ASL ACC+1
+       RTS
+       SPC 1
+ORAL   BSR SRAL
+       LDA A RINS+1
+       AND A #8
+       TST A
+       BNE ORAL1
+       JMP FETCH
+       SPC 1
+ORAL1  BSR SRAL
+       JMP FETCH
+       SPC 1
+SRAL   LSR ACC
+       LSR ACC
+       L+1
+       AND A #$80
+       TST A
+       BNE OSZA
+RSZA   LDA A RINS+1
+       AND A #$40
+       TST A
+       BNE OSNL
+RSNL   LDA A RINS+1
+       AND A #$20
+       TST A
+       BEQ G21
+       TST SKP
+       BNE G22
+G26    LDX #PC
+       STX MEM
+       JSR INC
+G22    LDA A RINS
+       AND A #8
+       TST A
+       BEQ G23
+       CLR ACC
+       CLR ACC+1
+G23    LDA A RINS+1
+       AND A #$10
+       TST A 
+       BEQ G24
+       LDA A ACC
+       ORA A SWR
+       STA A ACC
+       LDA A ACC+1
+       ORA A SWR+1
+       STA A ACC+1
+G24    LDA A RINS+1
+       AND A #8
+       TST A
+       BNE G25
+       JMP FETCH
+       SPC 1
+G25    JMP MON1
+       SPC 1
+G21    TST SKP
+       BEQ G22
+       BRA G26
+       SPC 1
+OSMA   TST ACC
+       BGE RSMA
+       INC SKP
+       BRA RSMA
+       SPC 1
+OSZA   TST ACC
+       BNE RSZA
+       TST ACC+1
+       BNE RSZA
+       INC SKP
+       BRA RSZA
+       SPC 1
+OSNL   TST LINK
+       BEQ RSNL
+       INC SKP
+       BRA RSNL
+       SPC 1
+SKP    RMB 1
+INPUT  EQU $FAA0
+OUTPUT EQU $F9CF
+       SPC 1
+*         6 : IOT MICROINSTRUCTIONS
+IOT    LDA A RINS
+       AND A #$1C
+       TST A
+       BEQ IOT1
+       JMP FETCH
+       SPC 1
+*         FETCH PERIPHERAL CODE
+IOT1   LDA A RINS+1
+       AND A #$E0
+       CMP A #$60
+       BEQ KB
+       CMP A #$80
+       BEQ TTY
+       CMP A #$20
+       BNE IOT2
+       JMP LECRA
+       SPC 1
+IOT2   CMP A #0
+       BNE IOP11
+       JMP IRQ1
+       SPC 1
+*         KEYBOARD : KB
+KB     LDA A RINS+1
+       AND A #4
+       TST A
+       BNE IOP1
+       LDA A RINS+1
+       AND A #8
+       TST A
+       BEQ IOP22
+       JMP IOP2
+       SPC 1
+IOP22  LDA A RINS+1
+       AND A #$10
+       TST A
+       BNE IOP4
+       JMP FETCH
+       SPC 1
+*         KB : SENSE FLAG
+IOP1   LDA A $FCF4
+       ASR A
+       BCC IOP11
+IOP13  LDX #PC
+       STX MEM
+       JSR INC
+IOP11  JMP FET1
+*         TELETYPE : TTY
+TTY    LDA A RINS+1
+       AND A #4
+       TST A
+       BNE IOP12
+       LDA A RINS+1
+       AND A #8
+       TST A
+       BNE TIOP
+RTIOP  LDA A RINS+1
+       AND A #$10
+       TST A
+       BNE TTY1
+       JMP FETCH
+       SPC 1
+*         TTY : CLEAR FLAG
+TIOP   CLR FTY
+       BRA RTIOP
+       SPC 1
+*         TTY : PRINT CHARACTER
+TTY1   LDA B ACCET
+LECRA  LDA A RINS+1
+       AND A #4
+       TST A
+       BNE LIOP1
+       LDA A RINS+1
+       AND A #8
+       TST A
+       BNE LIOP2
+RIOP2  LDA A RINS+1
+       AND A #$10
+       TST A
+       BNE LIOP4
+       JMP FETCH
+       SPC 1
+*         ET : SENSE FLAG
+LIOP1  LDA A $EC05
+       BMI LSAUT
+       JMP FETCH
+       SPC 1
+LSAUT  JMP IOP13
+       SPC 1
+*         ET : READ BUFFER - CLEAR FLAG
+LIOP2  LDA A $EC04
+       CLR AOP
+       STA A AOP+1
+       ASL AOP+1
+       ROL AOP
+       ASL AOP+1
+       ROL AOP
+       ASL AOP
+       ASL AOP
+       LDA A ACC
+       ORA A AOP
+       STA A ACC
+       LDA A ACC+1
+       ORA A AOP+1
+       STA A ACC+1
+       JMP RIOP2
+       SPC 1
+*         ET : CLEAR FLAG - FETCH CHARACTER
+LIOP4  LDA A $EC04
+       LDA A #$34
+       STA A $EC05
+       LDA A #$3C
+       STA A $EC05
+       JMP FETCH
+       SPC 1
+*         PROGRAM INTERRUPT
+IRQ1   LDA A RINS+1
+       AND A #$1C
+       CMP A #$4
+       BEQ ION
+       CMP A #$8
+       BEQ IOF
+       JMP FETCH
+       SPC 1
+*         ION
+ION    LDA A #1
+       STA A FLAI1
+       JMP FETCH
+       SPC 1
+*         IOF
+IOF    CLR FLAI1
+       CLR FLAI2
+       JMP FETCH
+       END
+

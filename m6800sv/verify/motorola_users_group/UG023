@@ -1,0 +1,67 @@
+
+
+       NAM SQROOT
+*
+*           REV 1.1
+*
+*           SQUARE ROOT OF 16 BIT NUMBER,
+*           NUMBER TO BE OPERATED ON IS IN DIV
+*
+*
+*           RESULT IS IN QUO
+*
+*
+       ORG $300
+       STX SAVEX
+SQROOT CLR REM CLEAR REMAINDER
+       CLR REM+1
+       CLR QUO CLEAR RESULT
+       CLR QUO+1
+       LDAA #8
+       STAA PASS SET NO. OF PASSES
+GO     CLC
+       ROL DIV+1 SHIFT TWO BITS TO REMAINDER
+       ROL DIV TRY A "1" FOR THE TRIAL DIVISOR
+       ROL REM+1
+       ROL REM
+       CLC
+       ROL DIV+1
+       ROL DIV
+       ROL REM+1
+       ROL REM
+       SEC TRIAL "1"
+       ROL QUO+1 DOUBLE QUO
+       ROL QUO
+       LDAA REM+1 SUBTRACT RESULT FROM
+       SUBA QUO+1 REMAINDER AND SAVE
+       STAA TEMPRE+1
+       LDAB REM
+       SBCB QUO
+       STAB TEMPRE
+       BCS NEG NEGATIVE RESULT?
+       LDX TEMPRE NO, USE NEW REMAINDER
+       STX REM INSERT "1" IN RESULT
+       INC QUO+1
+COUNT  DEC PASS
+       BEQ DONE
+       BRA GO
+NEG    DEC QUO+1
+       BRA COUNT
+DONE   ASR QUO RECOVER RESULT FROM DIVISOR
+       ROR QUO+1
+       LDX SAVEX
+       RTS
+*
+*
+*
+REM    RMB 2
+QUO    RMB 2
+DIV    RMB 2
+TEMPRE RMB 2
+SAVEX  RMB 2
+PASS   RMB 1
+       END
+       MON
+
+
+

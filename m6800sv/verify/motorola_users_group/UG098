@@ -1,0 +1,184 @@
+
+       NAM BCDRTN
+       XREF BUFSTR,BUFEND BUFFER START AND END
+       BSCT
+WR     RMB 1
+W1     RMB 1
+W2     RMB 1
+LSBWR  RMB 1
+       SPC 1
+       PSCT
+*****  MOVE WR TO REG ****
+WRTRG  LDAA WR
+       STAA 0,X
+       LDAA W1
+       STAA 1,X
+       LDAA W2
+       STAA 2,X
+       LDAA LSBWR
+       STAA 3,X
+       RTS
+       SPC 1
+*****  MOVE REG TO WR ****
+RGTWR  LDAA 0,X
+       STAA WR
+       LDAA 1,X
+       STAA W1
+       LDAA 2,X
+       STAA W2
+       LDAA 3,X
+       STAA LSBWR
+       RTS
+       SPC 1
+*****  SWAP WR AND RG ****
+RGSWR  LDAA 0,X
+       LDAB WR
+       STAB 0,X
+       STAA WR
+       LDAA 1,X
+       LDAB W1
+       STAB 1,X
+       STAA W1
+       LDAA 2,X
+       LDAB W2
+       STAB 2,X
+       STAA W2
+       LDAA 3,X
+       LDAB LSBWR
+       STAB 3,X
+       STAA LSBWR
+       RTS
+       SPC 1
+*****  BINARY COMPLEMENT OF REGISTER ****
+BINCPW LDX #WR
+       COM 3,X
+       COM 2,X
+       COM 1,X
+       COM 0,X
+       RTS
+       SPC 1
+*****  CLEAR ****
+CLRWR  LDX #WR CLEAR WR
+       CLR 3,X CLEAR REG
+       CLR 2,X
+       CLR 1,X
+       CLR 0,X
+       RTS
+       SPC 1
+*****  LOCATE CHARACTER IN WORD ADDRESS BUFFER **** 
+SEARCH LDX #BUFSTR
+SE2    CMPA 0,X
+       BNE SE1
+       CLC  CHARACTOR FOUND AT INDEX
+       RTS  TALLYHO
+SE1    INX  NEXT CHARACTER
+       CPX #BUFEND CHECK FOR BUFFER END
+       BNE SE2
+       SEC  NO JOY
+       RTS
+       SPC 1
+*****  SHIFT NIBBLE LEFT ****
+SHNBLW LDX #WR
+       LDAB #4 SHIFT NIBBLE LEFT
+SL1    ASL 3,X ACCA PLUS
+       ROL 2,X LSB(BINARY) INDEX=LS BYTE
+       ROL 1,X
+       ROL 0,X
+       DECB
+       BNE SL1
+       ADDA 3,X
+       STAA 3,X
+       RTS
+       SPC 1
+*****  SHIFT NIBBLE RIGHT ****
+SHNBRW LDX #WR
+       LDAB #4 SHIFT NIBBLE RIGHT
+SR1    LSR 0,X LEAST SIGNIFICANT NIBBLE
+       ROR 1,X TO LSN ACCA
+       ROR 2,X INDEX AT LSBYTE
+       ROR 3,X
+       ROR A
+       DECB
+       BNE SR1
+       LSRA ZERO TO MSN
+       LSRA MSN TO LSN
+       LSRA
+       LSRA
+       RTS
+       SPC 1
+*      SHIFT MOST SIGNIFICANT NIBBLE OUT TO LSN ACCA ****
+SHOUTW LDX #WR
+       CLRA
+       LDAB #4
+SU1    SEC
+       ROL 3,X
+       ROL 2,X
+       ROL 1,X
+       ROL 0,X
+       ROLA
+       DECB
+       BNE SU1
+       RTS
+       SPC 1
+*****  TENS COMPLEMENT OF WR ****
+TENCPW LDX #WR TENS COMPLIMENT WR
+       LDAB #04 TENS COMPLIMENT REGISTER
+CM1    LDAA 0,X
+       ADDA #66
+       COMA
+       STAA 0,X
+       INX
+       DECB
+       BNE CM1
+       DEX
+       LDAB #04 BCD ADD ONE TO REGISTER
+       SEC
+AD1    LDAA #00 AT LEAST SIGNIF NIBBLE
+       ADCA 0,X
+       DAA
+       STAA 0,X
+       DEX
+       DECB
+       BNE AD1
+       INX
+       RTS
+       SPC 1
+*****  ADD REG TO WR ****
+ADDTW  CLC  ADD REG TO WR
+       LDAA 3,X
+       ADCA LSBWR
+       DAA
+       STAA LSBWR
+       LDAA 2,X
+       ADCA W2
+       DAA
+       STAA W2
+       LDAA 1,X
+       ADCA W1
+       DAA
+       STAA W1
+       LDAA 0,X
+       ADCA WR
+       DAA
+       STAA WR
+       RTS
+       SPC 1
+*****  TEST FOR ZER0 WORD ****
+*IF    ZERO CLEAR CARRY
+*IF    NONZERO SET CARRY
+TZRWR  LDX #WR
+       CLRA
+       CMPA 3,X
+       BNE TZ1
+       CMPA 2,X
+       BNE TZ1
+       CMPA 1,X
+       BNE TZ1
+       CMPA 0,X
+       BEQ TZ2
+TZ1    SEC
+       RTS
+TZ2    CLC
+       RTS
+       END
+
