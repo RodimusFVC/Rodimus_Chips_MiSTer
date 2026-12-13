@@ -1,4 +1,5 @@
-// gen_tables.cpp: emit MAME's TMS5220 coefficient tables (tms5110r.hxx, tms5220_coeff) as a Verilog include.
+// gen_tables.cpp: emit MAME's TMS5220 coefficient tables (tms5110r.hxx, tms5220_coeff) and the TMS5200's pitch / LPC
+// tables (T0285_2501E_coeff) as a Verilog include.
 #include <cstdio>
 #include <cstdint>
 #include "mame_src/tms5110r.hxx"
@@ -26,6 +27,24 @@ int main()
     printf("function automatic [2:0] t5220_interp(input [2:0] ip);\n  case (ip)\n");
     for (int i = 0; i < 8; i++) printf("    3'd%d: t5220_interp = 3'd%d;\n", i, c.interp_coeff[i]);
     printf("  endcase\nendfunction\n");
+    // TMS5200 (TMC0285 / CD2501E, MAME T0285_2501E_coeff): its own pitch and LPC tables; energy, chirp, interpolation
+    // and the bit layout are the TMS5220's (checked here), so only these two lookups change with the variant
+    const tms5100_coeffs &v = T0285_2501E_coeff;
+    bool same = v.num_k == c.num_k && v.energy_bits == c.energy_bits && v.pitch_bits == c.pitch_bits;
+    for (int i = 0; i < 10; i++) same = same && v.kbits[i] == c.kbits[i];
+    for (int i = 0; i < 16; i++) same = same && v.energytable[i] == c.energytable[i];
+    for (int i = 0; i < 52; i++) same = same && v.chirptable[i] == c.chirptable[i];
+    for (int i = 0; i < 8; i++) same = same && v.interp_coeff[i] == c.interp_coeff[i];
+    if (!same) { fprintf(stderr, "T0285_2501E differs from tms5220 outside pitch / LPC: the variant needs more tables\n"); return 1; }
+    printf("// TMS5200 (T0285_2501E_coeff): pitch and LPC only\n");
+    printf("function automatic [9:0] t5200_pitch(input [5:0] i);\n  case (i)\n");
+    for (int i = 0; i < 64; i++) printf("    6'd%d: t5200_pitch = 10'd%d;\n", i, v.pitchtable[i]);
+    printf("  endcase\nendfunction\n");
+    printf("function automatic signed [9:0] t5200_k(input [3:0] k, input [4:0] i);\n  case ({k, i})\n");
+    for (int k = 0; k < 10; k++)
+        for (int i = 0; i < (1 << v.kbits[k]); i++)
+            printf("    {4'd%d, 5'd%d}: t5200_k = %s10'sd%d;\n", k, i, v.ktable[k][i] < 0 ? "-" : "", v.ktable[k][i] < 0 ? -v.ktable[k][i] : v.ktable[k][i]);
+    printf("    default: t5200_k = 10'sd0;\n  endcase\nendfunction\n");
     // self-check line for the harness
     fprintf(stderr, "energy[1..3] %d %d %d  pitch[1] %d  k0[0] %d k9[7] %d  chirp[0..2] %d %d %d  interp", c.energytable[1], c.energytable[2], c.energytable[3], c.pitchtable[1], c.ktable[0][0], c.ktable[9][7], c.chirptable[0], c.chirptable[1], c.chirptable[2]);
     for (int i = 0; i < 8; i++) fprintf(stderr, " %d", c.interp_coeff[i]);

@@ -596,6 +596,53 @@ registers instead of loading `mrm` / `imm` in the opcode clock. After: V20 + NEC
 (`yosys.sh`); checkpoint 8: V20 10, V30 11. The off configurations are formally identical to checkpoint 8 but measure
 11 / 11 in the same run (abc's mapping moves by one level with the source text).
 
+## Checkpoint 10: NEC V35 (`x86sv35`, 2026-12-10; simulation only, not yet on hardware)
+
+Spec with every manual fact, owner decision and inferred point: chips repo `Claude/x86sv/v35_spec.md`; hand-over to
+the first user (IremM72): `Claude/x86sv/v35_handover_iremm72_2026-12-10.md`.
+
+### Sources
+NEC V25 / V35 hardware user's manual U13030E and instructions user's manual (chips repo `Claude/x86sv/docs/`;
+Table 2-8 V35 clock counts as `verify/datasheet/v25v35_table2-8.csv`); MAME's V25 / V35 sources cut verbatim into a
+stand-alone reference model (`verify/v35ref/`, 188/188 self-test).
+
+### What is implemented
+V30 EU plus the V25 / V35 instruction set (register banks, BRKCS / TSKSW / RETRBI / MOVSPA / MOVSPB / FINT / STOP /
+BTCLR, FPO and I/O traps, BRKN / BRKS secure mode with the opcode decryption port), V35 bus (T1 T2 [TAW / TW] T3,
+WTC waits + READY, refresh, internal data area and IDB, INTA pair, HOLD), SFRs, interrupt controller (15 sources,
+ENCS bank switching, ISPR, FINT), timers, time base, DMA (4 modes, P2 pins), macro service (normal / character
+search), two serial channels (async; I/O interface mode on channel 0), INT pin + INTAK, STOP with NMI wake-up,
+CLKOUT. Timing: each instruction's Table 2-8 V35 count from its first byte (paused for queue / bus waits); DMA and
+macro service by NEC's microprogram counts (UM 6.6.2, p.130).
+
+### Results
+| Check | Result |
+|---|---|
+| Six existing configurations vs checkpoint 9 (yosys equivalence, after every EU edit) | all proven |
+| `rtl/x86sv_all.sv` (fleet release) | unchanged, md5 e06b9929 (users Gottlieb, LaserdiscGames, IremM72 untouched) |
+| V20 SingleStepTests through `x86sv35` (functional) | 3,012,655 pass / 0 fail / 112,345 skipped by design (V35-different opcodes, FFE00+ tests) |
+| Lockstep vs MAME's V35 (`l35`) | basic (1 known diff: DIVU V/S, MAME's unconfirmed quirk), banks, decrypt, irq, irqbank, intpin: PASS |
+| Directed vs NEC's manuals (`l35`, RTL only) | traps, btclr, stop, hold, dmaburst, dmass, dmarep, dmairq, dmademand, dmaone, msnorm, mschr, sioloop, sioio, sioerr: PASS (copies, flags, pins, and clock counts equal to the UM figures) |
+| Quartus 17, 5CSEBA6U23I7, 80 MHz (`x86sv_qtop_v35`, 256-entry LUT decryption table on the opcode port) | 5,857 ALMs, 2,887 registers, 3,584 MLAB bits, slack +0.420 ns (100 C) / +0.255 ns (-40 C) |
+
+First hardware run (IremM72 cosmccop / ltswords, 2026-12-12): both locked at their first V25 instruction, a FINT.
+Quartus 17 had reduced the V25 sequencer's `case (op)` to a few opcode bits (Info 10264 "all case item expressions are
+onehot"; next step built from op[7], op[1], op[6:5] / op[3:2] only), so FINT advanced like RETRBI and STOP like BTCLR;
+found by reading the post-fit netlist's equations (quartus_eda). Fix: the decoder latches a 3-bit code `x5k` with the
+opcode and the sequencer selects on it (all eight codes, no default). After the fix: both games run on hardware; `l35`
+all 21 programs PASS; the V30 family sources are still formally equivalent to the checkpoint 9 release (equiv.sh, all
+six configurations).
+
+MAME differences where NEC's manual is followed: STF at the TxB -> shift register move (MAME: frame end); a receive
+error sets SEF and SRF (MAME: SEF only); DIVU flags follow the V20 silicon. MAME has no DMA, macro service, I/O
+interface mode, STOP or BTCLR.
+
+### Inferred points (manuals silent; all in the spec)
+Clock counts for MUL / DIV ranges (fixed max), INS / EXT (linear in length); interrupt controller latency 11 clocks;
+DMA dummy cycles as idle clocks; DMA / macro service only at boundaries, REP element check steps and HALT; INTA
+cycles use the I/O wait field; INT releases HALT with IE = 0; serial frames start on a baud-generator tick; STOP
+wake-up counts half the PRC.TB interval from a cleared time base; RETI restores RB as MAME does (owner flag).
+
 ## Zero cost when off; yosys per configuration
 
 - `verify/tools/equiv.sh <reference x86sv_all.sv> <out> [top]`: yosys formal equivalence (flatten, `opt`, register

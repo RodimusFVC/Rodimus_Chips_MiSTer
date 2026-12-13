@@ -4,7 +4,8 @@
 module x86sv_eu #(
     parameter bit BUS16 = 1'b0,         // 8086 / V30 EU timing differences
     parameter bit NEC   = 1'b0,         // V20 / V30
-    parameter bit NEC8080 = 1'b0        // V20 / V30 8080 emulation mode (with NEC)
+    parameter bit NEC8080 = 1'b0,       // V20 / V30 8080 emulation mode (with NEC)
+    parameter bit V35   = 1'b0          // NEC V35 (with NEC, BUS16): register banks, V25 instructions, Table 2-8 timing
 ) (
     input  logic        clk,
     input  logic        ce,
@@ -48,7 +49,44 @@ module x86sv_eu #(
     output logic [15:0] dbg_ip,         // offset of the last first byte read from the queue
     output logic [15:0] dbg_flags,
     output logic [7:0][15:0] dbg_r,     // AX CX DX BX SP BP SI DI
-    output logic [3:0][15:0] dbg_s      // ES CS SS DS
+    output logic [3:0][15:0] dbg_s,     // ES CS SS DS
+
+    // V35 (x86sv35); tied off and unused without V35
+    input  logic        v5_sec,         // secure part: resets / interrupts into secure mode, BRKS enters it
+    input  logic  [7:0] v5_dec_q,       // decrypted opcode for q_byte (used in secure mode)
+    input  logic        v5_ramen,       // PRC.RAMEN (Table 2-8 column)
+    input  logic  [7:0] v5_idb,         // internal data area base (BTCLR)
+    input  logic        v5_wait,        // BCU: the EU waits for the bus or sits in a wait state
+    output logic  [2:0] v5_rb,          // current register bank
+    output logic        v5_bsw,         // bank switch this clock (to v5_nb): registers loaded from v5_ld_*
+    output logic  [2:0] v5_nb,
+    input  logic [7:0][15:0] v5_ld_r,
+    input  logic [3:0][15:0] v5_ld_s,
+    input  logic        v5_xw_en,       // memory write to a register slot of the current bank
+    input  logic  [3:0] v5_xw_slot,
+    input  logic  [1:0] v5_xw_lane,
+    input  logic [15:0] v5_xw_d,
+    output logic        v5_bp_en,       // slot access in any bank (save area, MOVSPA / MOVSPB)
+    output logic        v5_bp_wr,
+    output logic  [2:0] v5_bp_bank,
+    output logic  [3:0] v5_bp_slot,
+    output logic [15:0] v5_bp_wd,
+    input  logic [15:0] v5_bp_rd,
+    output logic  [1:0] v5_f01,         // PSW F1, F0 (FLAG register)
+    input  logic        v5_f01_we,
+    input  logic  [1:0] v5_f01_wd,
+    output logic        v5_fint,        // FINT executed
+    output logic        v5_stop,        // STOP executed
+    output logic        v5_mf,          // PSW MF (secure mode when 0 on a secure part)
+    input  logic        v5_irq,         // interrupt controller: vectored / bank-switching request ready
+    input  logic        v5_irq_bs,      // ... by register bank switching
+    input  logic  [7:0] v5_ivec,
+    input  logic  [2:0] v5_ilvl,
+    input  logic        v5_irq_any,     // an unmasked request flag (HALT release)
+    output logic        v5_iack,        // the request is taken
+    input  logic        v5_dwant,       // the DMA controller wants the machine (stop at the next safe point)
+    input  logic        v5_drun,        // ... and runs: the EU stays stopped (no step ends, no opcode, no interrupt)
+    output logic        v5_dsafe        // the EU is stopped at a safe point for it (boundary, REP element, HALT)
 
 `ifdef X86SV_TESTLOAD
    ,input  logic        tl_en,
@@ -63,7 +101,7 @@ module x86sv_eu #(
 );
 
 localparam bit EXT = BUS16 | NEC;      // options that need the step pre-delay
-localparam bit E8  = NEC & NEC8080;    // 8080 emulation mode
+localparam bit E8  = NEC & NEC8080 & ~V35;  // 8080 emulation mode (none on the V25 / V35)
 localparam logic [2:0] S_OP = 3'd0, S_PFX = 3'd1, S_DEC = 3'd2, S_EA = 3'd3, S_EX = 3'd4, S_X0F = 3'd5;
 localparam logic [5:0] K_NONE = 6'd0, K_PFX = 6'd1, K_MOVRM = 6'd2, K_MOVSR = 6'd3, K_ALURM = 6'd4, K_ALUAI = 6'd5,
                        K_ALUIM = 6'd6, K_INCR = 6'd7, K_INCRM = 6'd8, K_FLAG = 6'd9, K_JCC = 6'd10, K_JMPS = 6'd11,
@@ -78,6 +116,7 @@ localparam logic [5:0] K_NONE = 6'd0, K_PFX = 6'd1, K_MOVRM = 6'd2, K_MOVSR = 6'
 // NEC classes (V20 / V30)
 localparam logic [5:0] K_PUSHA = 6'd48, K_POPA = 6'd49, K_BOUND = 6'd50, K_PUSHI = 6'd51, K_IMULI = 6'd52,
                        K_ENTER = 6'd53, K_LEAVE = 6'd54, K_X0F = 6'd55, K_SHIFTI = 6'd56, K_INSOUT = 6'd57;
+localparam logic [5:0] K_V5 = 6'd58;    // V35: V25 instructions and traps, run by the V35 sequencer (g_v35)
 localparam int KW = NEC ? 64 : 48;      // class one-hot width
 localparam logic [2:0] B_INTA = 3'b000, B_IOR = 3'b001, B_IOW = 3'b010, B_HALT = 3'b011, B_MEMR = 3'b101,
                        B_MEMW = 3'b110;
@@ -205,11 +244,22 @@ logic  [2:0] st;
 logic  [3:0] cnt;
 logic  [1:0] ph;
 logic  [7:0] op, mrm, vec;
+logic  [2:0] x5k;                       // V35: the V25 instruction as a code for the sequencer (g_v35)
 logic [KW-1:0] k1;                      // decoded class of op (one-hot), registered with it
 logic [63:0] kk;                        // k1 widened (NEC class bits read as 0 without NEC)
 always_comb begin kk = 64'd0; kk[KW-1:0] = k1; end
 wire [KW-1:0] k_one = {{(KW-1){1'b0}}, 1'b1};
-wire   [5:0] hcls = NEC ? cls_nec(q_byte) : cls_of(q_byte);  // class of the queue head byte
+// V35 PSW state (constant without V35): MF (bit 15), RB, F1, F0, IBRK
+logic        mf, f0, f1, ibrk;
+logic  [2:0] rb;
+// V35: opcode bytes (first byte, prefixes) are decrypted in secure mode on a secure part (MAME v25 fetchop)
+wire   [7:0] qo   = (V35 & v5_sec & ~mf) ? v5_dec_q : q_byte;
+wire   [5:0] hcls = NEC ? cls_nec(qo) : cls_of(qo);          // class of the queue head byte
+// V35: BRKN (63) / BRKS (F1) run as INT imm8; I/O instructions with IBRK = 0 and FPO1 / FPO2 trap (UM 4.11.2-3)
+wire         v5_brkx = V35 & ((qo == 8'h63) | (qo == 8'hF1));
+wire         v5_tio  = V35 & ~ibrk & ((hcls == K_IO) | (hcls == K_INSOUT));
+wire         v5_tfpo = V35 & (hcls == K_ESC) & (qo != 8'h63);
+wire         v5_trp  = v5_tio | v5_tfpo;
 
 // 8080 opcode -> native class, opcode and ModRM (registers per NEC UM figure 8-1: A AL, B CH, C CL, D DH, E DL, H BH,
 // L BL, SP BP, M = DS0:[BW]); the native step sequences then run the instruction
@@ -297,7 +347,7 @@ always_comb begin
     endcase
 end
 wire        e8n    = E8 & ~md;            // the head byte is an 8080 opcode
-wire  [5:0] hcls_e = e8n ? t_cls : hcls;
+wire  [5:0] hcls_e = e8n ? t_cls : v5_brkx ? K_INT : v5_trp ? K_V5 : hcls;
 wire        e8m    = E8 & e8;             // an 8080 instruction is being decoded / executed
 wire        e8h    = E8 & e_hm;
 logic [15:0] imm, disp, mem, tmp, tmp2;
@@ -359,7 +409,8 @@ wire [15:0] reg_val = w ? r[reg_] : {8'd0, reg_[2] ? reg_lo[15:8] : reg_lo[7:0]}
 wire [15:0] rm_val  = ismem ? (w ? mem : {8'd0, mem[7:0]}) : w ? r[rm] : {8'd0, rm[2] ? rm_lo[15:8] : rm_lo[7:0]};
 wire        md_v    = E8 ? md : 1'b1;
 wire        c80f    = e_cn[2] ? (e_cn[1] ? f_s : f_p) : (e_cn[1] ? f_c : f_z);   // 8080 condition flag (P M / PO PE / C / Z)
-wire [15:0] flags   = {md_v, 3'h7, f_o, f_d, f_i, f_t, f_s, f_z, 1'b0, f_a, 1'b0, f_p, 1'b1, f_c};
+wire [15:0] flags   = V35 ? {mf, rb, f_o, f_d, f_i, f_t, f_s, f_z, f1, f_a, f0, f_p, ibrk, f_c} :
+                              {md_v, 3'h7, f_o, f_d, f_i, f_t, f_s, f_z, 1'b0, f_a, 1'b0, f_p, 1'b1, f_c};
 wire [7:0]  mb      = e8h ? e_mrm : q_byte;              // S_DEC: ModRM (8080: preset, no queue byte)
 wire [7:0]  mrm_e   = (st == S_DEC) ? mb : mrm;          // ModRM as decoded (the queue byte in the decode clock)
 wire        mav     = e8h | q_avail;
@@ -437,7 +488,7 @@ always_comb begin
     endcase
 end
 
-wire irq_any = nmi_pend | (intr & f_i);
+wire irq_any = nmi_pend | ((V35 ? (v5_irq | intr) : intr) & f_i);   // V35: intr = the INT pin (PMC1.4)
 
 // BCD adjust (DAA DAS AAA AAS)
 logic [15:0] bcd_v;
@@ -824,11 +875,20 @@ end
 logic c80q;                             // 8080 condition false, registered (flags and e_cn settle by S_DEC)
 wire [11:0] ec_c = {E8 & c80q, ((NEC & rep_c) ? f_c : f_z) ^ rep_z, r[1] == 16'd0, irq_any, ~test_n, ~(kk[K_BOUND] ? bnd_out : f_o), bcd_adj, ~f_c, ~r[0][15], ~md_err, ~lcond, ~cond};
 wire ec_hit = |(u_ec & ec_c[ECW-1:0]);
-wire u_end  = u_endr | ec_hit;
+logic x5_end;                           // V35 sequencer: last step
+wire u_end  = (V35 & kk[K_V5]) ? x5_end : (u_endr | ec_hit);   // V35: the sequencer owns its instructions' end
 // HALT released by NMI, or INT: V20 / V30 with IE 0 or 1 in native and 8080 mode (UM 8-2, 9-1); 8088 / 8086 only IF = 1
-wire u_hold = u_hlt & ~(nmi_pend | (intr & (NEC | f_i)));
+// V35: with IE = 1 HALT ends with the controller's request (acknowledged at once); with IE = 0 any unmasked flag
+// V35 INT pin: releases HALT with IE 0 or 1 (inferred: HW UM 12.2.1 names no rule for INT; MAME clears HALT on it)
+wire u_hold = u_hlt & ~(nmi_pend | (V35 ? ((f_i ? v5_irq : v5_irq_any) | intr) : (intr & (NEC | f_i))));
 wire dly_on;                            // EXT: the step's micro-operations start after a pre-delay
-wire u_done = ~dly_on & ((v_q & q_avail) | (v_bus & rel) | (v_susp & susp_ok) | (v_loop & (lc == 8'd0)) | (v_mdi & (md_err | md_last)) |
+// V35: a step that pops an immediate in its bus cycle (u_qw, ENTER's level) waits for that byte (slower V35 fetch)
+logic qw_wait;
+// V35 DMA: a REP element's check step (CX decrement + interrupt test) waits while the DMA controller takes the machine;
+// nothing ends while it runs (the EU is at a boundary, that step, or HALT)
+wire v5_rchk  = V35 & (st == S_EX) & u_dec & rep_v & (u_ec == E_IRQ) & (k1[K_STR] | kk[K_INSOUT]);
+wire v5_dstl  = V35 & (v5_drun | (v5_dwant & ((v5_rchk & ~irq_any) | ((st == S_EX) & u_hlt))));
+wire u_done = ~dly_on & ~(V35 & qw_wait) & ~v5_dstl & ((v_q & q_avail) | (v_bus & rel) | (v_susp & susp_ok) | (v_loop & (lc == 8'd0)) | (v_mdi & (md_err | md_last)) |
               (v_mdw & (wcnt == 8'd0)) | (v_pl & ~u_hold));
 
 
@@ -876,22 +936,26 @@ always_comb begin
 end
 wire [1:0] seg_x = (azero | u_inta) ? 2'd1 : aseg;
 
-assign req       = (st == S_EX) & ~dly_on & (u_rd | u_wr | (u_corr & ~NEC) | u_inta | u_halt);   // NEC: no IP-correction cycle
+// V35 sequencer bus request (g_v35)
+logic        x5_req, x5_wr, x5_flush, x5_fgo, x5_pop, x5_trap;
+logic [15:0] x5_segv, x5_off, x5_wd, x5_fip;
+assign req       = ((st == S_EX) & ~dly_on & (u_rd | u_wr | (u_corr & ~NEC) | u_inta | u_halt)) | (V35 & x5_req);   // NEC: no IP-correction cycle
 assign req_fast  = NEC & u_fw;
 assign req_pre   = NEC & (st == S_EX) & u_pre;
-assign req_type  = u_inta ? B_INTA : u_halt ? B_HALT : u_io ? (u_wr ? B_IOW : B_IOR) : u_wr ? B_MEMW : B_MEMR;
+assign req_type  = (V35 & x5_req) ? (x5_wr ? B_MEMW : B_MEMR) :
+                   u_inta ? B_INTA : u_halt ? B_HALT : u_io ? (u_wr ? B_IOW : B_IOR) : u_wr ? B_MEMW : B_MEMR;
 assign req_int   = u_corr & ~NEC;
-assign req_word  = (w | u_inta | (u_a == A_STK) | (u_a == A_VEC) | (u_a == A_VEC2) | k1[K_POPM] | k1[K_ESC] |
+assign req_word  = ~(V35 & x5_req) & (w | u_inta | (u_a == A_STK) | (u_a == A_VEC) | (u_a == A_VEC2) | k1[K_POPM] | k1[K_ESC] |
                     (u_wd != D_DEF)) & ~u_byte;
 assign req_sidx  = {seg_x[0], seg_x[1]};
-assign req_segv  = (azero | u_inta) ? 16'd0 : sr[seg_x];
-assign req_off   = u_inta ? 16'd0 : aoff;
-assign req_wdata = wval;
+assign req_segv  = (V35 & x5_req) ? x5_segv : (azero | u_inta) ? 16'd0 : sr[seg_x];
+assign req_off   = (V35 & x5_req) ? x5_off : u_inta ? 16'd0 : aoff;
+assign req_wdata = (V35 & x5_req) ? x5_wd : wval;
 assign req_corr  = xint ? ret_ip : ip;
 assign susp      = (st == S_EX) & ~dly_on & u_susp;
 wire   fl_nec    = (u_done & ((u_flush & ~efl_d) | (u_efl & bus_idle))) | (u_wfl & (~bus_t4 | u_fw) & ~efl_d);
-assign flush     = (st == S_EX) & ~dly_on & (NEC ? fl_nec : u_flush);
-assign fgo       = NEC & (st == S_EX) & u_fgo & u_done;
+assign flush     = ((st == S_EX) & ~dly_on & (NEC ? fl_nec : u_flush)) | (V35 & x5_flush);
+assign fgo       = (NEC & (st == S_EX) & u_fgo & u_done) | (V35 & x5_fgo);
 assign cs        = sr[1];
 assign if_flag   = f_i;
 assign lock      = lock_v;
@@ -912,6 +976,7 @@ always_comb begin
         default: flush_ip = jtarget;
     endcase
     if (E8 & e_abs) flush_ip = e_rst ? {10'd0, e_cn, 3'd0} : imm;   // 8080 JMP / CALL / RST: absolute target
+    if (V35 & x5_flush) flush_ip = x5_fip;
 end
 
 // write-back, decoded in the clock an instruction (or a register-writing step) ends and applied from registers in
@@ -1057,10 +1122,20 @@ wire  [8:0] wbf_v = (NEC & wbf_cmp) ? {cmp_o, f_d, f_i, f_t, cmp_s, cmp_z, cmp_a
 // Manual 210911 section 4.3: no interrupt after a prefix (never a boundary here) or after MOV / POP to a segment
 // register; INTR also not after STI / IRET; NMI over INTR over single-step
 wire seg_ld  = (k1[K_MOVSR] & d) | k1[K_POPS];
-wire t_nmi   = commit & c_n & nmi_pend;
-wire t_intr  = commit & intr & (ci_x | (ci_m & mem[9]));  // IF as the committing instruction leaves it
+logic v5_inh;                           // V35: no acknowledge after this instruction (HW UM 4.13)
+wire t_nmi   = commit & c_n & nmi_pend & ~(V35 & v5_inh);
+wire t_intr  = commit & (V35 ? (v5_irq | intr) : intr) & (ci_x | (ci_m & mem[9])) & ~(V35 & v5_inh);  // IF as the committing instruction leaves it
 wire t_tf    = commit & c_t & tf_s;
-wire take    = (st == S_OP) & (brk | brk_wait | t_nmi | t_intr | t_tf);
+logic v5_hold;                          // V35: the previous instruction's Table 2-8 count is not reached yet
+wire take0   = (st == S_OP) & ~(V35 & v5_hold) & (brk | brk_wait | t_nmi | t_intr | t_tf);
+wire take    = take0 & ~(V35 & v5_drun);  // V35: an interrupt waits while DMA runs (taken before a DMA at a boundary)
+// V35 DMA: stopped at a safe point (an instruction boundary not taking an interrupt, a REP check step, HALT)
+assign v5_dsafe = V35 & v5_dwant & (((st == S_OP) & commit & ~v5_hold & ~take0) | (v5_rchk & ~irq_any) |
+                                    ((st == S_EX) & u_hlt));
+wire v5_bhold = V35 & (v5_hold | ((v5_dwant | v5_drun) & ~take));   // the boundary is held (commit kept)
+// V35: a maskable interrupt (also the re-entry after an interrupted REP / WAIT) takes the controller's vector
+// ... INT (lowest priority, HW UM 4.7) only without a controller request: then the INTA pair gives the vector
+wire v5_hwt  = V35 & ~(t_nmi | (brk & nmi_pend)) & (t_intr | brk | brk_wait) & ~(intr & ~v5_irq);
 
 // next step's micro-operations (registered into u_*): the step after this one, or step 0 when S_EX is entered
 wire        d_mderr = (st == S_EX) & u_mdw & md_err;    // divide error: continue as INT 0 at step 8
@@ -2137,12 +2212,12 @@ end
 always_comb begin
     n_q = x_q; n_rd = x_rd; n_wr = x_wr; n_io = x_io; n_susp = x_susp; n_corr = x_corr; n_flush = x_flush; n_far = x_far; n_end = x_end; n_r2 = x_r2; n_wb = x_wb; n_byte = x_byte; n_ld = x_ld; n_loop = x_loop; n_dec = x_dec; n_inta = x_inta; n_halt = x_halt; n_hlt = x_hlt; n_mds = x_mds; n_mdc = x_mdc; n_mdi = x_mdi; n_mdp = x_mdp; n_mdw = x_mdw; n_cf = x_cf; n_jv = x_jv; n_qd = x_qd; n_a = x_a; n_ec = x_ec; n_wd = x_wd; n_j1 = x_j1;
     n_dl = x_dl; n_qp = x_qp; n_fw = x_fw; n_fgo = x_fgo; n_efl = x_efl; n_wfl = x_wfl; n_pre = x_pre; n_qw = x_qw; n_pp = x_pp; n_pi = x_pi; n_bx = x_bx; n_ws = x_ws;
-    if ((st == S_OP) | d_mderr | d_mdskp | d_bnd) begin
+    if ((st == S_OP) | d_mderr | d_mdskp | d_bnd | (V35 & x5_trap)) begin
         n_dl = 5'd0;
         n_q = '0; n_rd = '0; n_wr = '0; n_io = '0; n_susp = '0; n_corr = '0; n_flush = '0; n_far = '0; n_end = '0; n_r2 = '0; n_wb = '0; n_byte = '0; n_ld = '0; n_loop = '0; n_dec = '0; n_inta = '0; n_halt = '0; n_hlt = '0; n_mds = '0; n_mdc = '0; n_mdi = '0; n_mdp = '0; n_mdw = '0; n_cf = '0; n_jv = '0; n_qd = '0; n_a = '0; n_ec = '0; n_wd = '0; n_j1 = '0; n_qp = '0; n_fw = '0; n_fgo = '0; n_efl = '0; n_wfl = '0; n_pre = '0; n_qw = '0; n_pp = '0; n_pi = '0; n_bx = '0; n_ws = '0;
-        if (st == S_OP) begin n_inta = (t_intr | brk | brk_wait) & ~(t_nmi | (brk & nmi_pend)); n_jv = 1'b1; n_j1 = 32'd256; end
+        if (st == S_OP) begin n_inta = ~v5_hwt & (t_intr | brk | brk_wait) & ~(t_nmi | (brk & nmi_pend)); n_jv = 1'b1; n_j1 = 32'd256; end
         else if (NEC & d_bnd) begin n_jv = 1'b1; n_j1 = bnd_lo ? 32'd256 : 32'd32; end
-        else if (d_mderr | d_bnd) begin
+        else if (d_mderr | d_bnd | (V35 & x5_trap)) begin
             n_rd = 1'b1; n_a = A_VEC; n_jv = 1'b1; n_j1 = NEC ? 32'd2048 : 32'd512; n_susp = NEC; if (BUS16 & ~NEC) n_dl = 5'd1;
         end
         else begin n_mdw = 1'b1; n_ec = E_NMDERR; n_jv = 1'b1; n_j1 = 32'd64; end
@@ -2172,14 +2247,15 @@ always_comb
         3'd6:    bf_lcf = bw6;
         default: bf_lcf = bw7;
     endcase
-wire   qw_pop    = NEC & (st == S_EX) & u_qw & qw_t & ~qw_got;
-assign q_pop     = q_avail & (qw_pop | ((st == S_OP) & ~take) | ((st == S_DEC) & has_modrm) |
+wire   qw_pop    = NEC & (st == S_EX) & u_qw & (qw_t | V35) & ~qw_got;   // V35: not tied to the V20 BIU's T1 (timing by count)
+assign qw_wait   = (st == S_EX) & u_qw & ~qw_got;               // popped in an earlier clock than the step's end (u_ld reads it)
+assign q_pop     = q_avail & (qw_pop | ((st == S_OP) & ~take & ~(V35 & (v5_hold | v5_dwant | v5_drun))) | ((st == S_DEC) & has_modrm) | (V35 & x5_pop) |
                               ((st == S_EA) & (NEC ? nea_pop : ((ph == 2'd1) | ea_two))) | ((st == S_EX) & ~dly_on & u_q) |
                               (NEC & (st == S_X0F) & (ph == 2'd1)));
 
 always_ff @(posedge clk) begin
     if (reset) begin
-        st <= S_OP; cnt <= 4'd0; ph <= 2'd0; op <= 8'h90; k1 <= k_one << K_XCHGA; w <= 1'b1; has_modrm <= 1'b0; mrm <= 8'd0; vec <= 8'd0; imm <= 16'd0;
+        st <= S_OP; cnt <= 4'd0; ph <= 2'd0; x5k <= 3'd0; op <= 8'h90; k1 <= k_one << K_XCHGA; w <= 1'b1; has_modrm <= 1'b0; mrm <= 8'd0; vec <= 8'd0; imm <= 16'd0;
         disp <= 16'd0; lc <= 8'd0; mem <= 16'd0; tmp <= 16'd0; tmp2 <= 16'd0; ovr_v <= 1'b0; rep_v <= 1'b0; rep_z <= 1'b0; ovr_s <= 2'd0; ismem <= 1'b0;
         rep_c <= 1'b0; nim <= 1'b0;
         md <= 1'b1; mdwe <= 1'b0; e8 <= 1'b0; e_hm <= 1'b0; c80q <= 1'b0; ac3q <= 1'b0; wbf_acm <= 2'd0; e_st <= 1'b0; e_nf <= 1'b0; e_cy <= 1'b0; e_psw <= 1'b0; e_abs <= 1'b0; e_cc <= 1'b0;
@@ -2196,13 +2272,14 @@ always_ff @(posedge clk) begin
         wb2_ax <= 1'b0; wb2_dx <= 1'b0; wb2_x <= 16'd0; wbs_en <= 4'd0; wbs_mem <= 1'b0; wbs_tmp2 <= 1'b0; wbs_x <= 16'd0;
         wbf_en <= 1'b0; wbf_alu <= 1'b0; wbf_mem <= 1'b0; wbf_kc <= 1'b0; wbf_x <= 9'd0; wbf_tst <= 1'b0; wbf_cmp <= 1'b0;
         wsp_en <= 1'b0; wsp_v <= 16'd0; wspc_en <= 1'b0; wspc_v <= 16'd0;
-        c_n <= 1'b0; ci_x <= 1'b0; ci_m <= 1'b0; c_t <= 1'b0; wbv1 <= 1'b0; wbv2 <= 1'b0; fw_en <= 1'b0; fti_clr <= 1'b0; fw_v <= 9'd0;
+        c_n <= 1'b0; ci_x <= 1'b0; ci_m <= 1'b0; c_t <= 1'b0; v5_inh <= 1'b0; wbv1 <= 1'b0; wbv2 <= 1'b0; fw_en <= 1'b0; fti_clr <= 1'b0; fw_v <= 9'd0;
         wsi_en <= 1'b0; wdi_en <= 1'b0; wcx_en <= 1'b0; wsi_v <= 16'd0; wdi_v <= 16'd0; wcx_v <= 16'd0;
         md_a <= 16'd0; md_b <= 16'd0; md_d <= 16'd0; md_neg <= 1'b0; md_rneg <= 1'b0; md_ssq <= 1'b0; md_mnq <= 1'b0; wq <= 2'd0; md_err <= 1'b0; wcnt <= 8'd0;
         alu_q <= 16'd0; {alu_oq, alu_aq, alu_cq} <= 3'd0; md_f <= 5'd0; md_first <= 1'b0; md_qmsb <= 1'b0; md_fitq <= 1'b0; md_fl <= 6'd0;
         r <= '0;
         sr <= {16'd0, 16'd0, 16'hFFFF, 16'd0}; ip <= 16'd0;
         {f_c, f_p, f_a, f_z, f_s, f_t, f_i, f_d, f_o} <= 9'd0;
+        mf <= ~(V35 & v5_sec); f0 <= 1'b0; f1 <= 1'b0; ibrk <= 1'b1; rb <= 3'd7;
     end else if (ce) begin
         if (q_pop) ip <= ip + 16'd1;
         if ((st != S_EX) | u_done) begin
@@ -2226,11 +2303,11 @@ always_ff @(posedge clk) begin
 
         case (st)
             S_OP: begin
-                if (commit) begin
+                if (commit & ~v5_bhold) begin
                     commit <= 1'b0;
                     rep_v <= 1'b0;
                 end
-                if (commit) begin
+                if (commit & ~v5_bhold) begin
                     xint <= 1'b0;
                     lock_v <= 1'b0;
                 end
@@ -2238,17 +2315,21 @@ always_ff @(posedge clk) begin
                     st <= S_EX; op <= 8'hCD; k1 <= k_one << K_INT; w <= 1'b1; has_modrm <= 1'b0; xint <= 1'b1; tf_s <= f_t; brk <= 1'b0; brk_wait <= 1'b0;
                     xinta <= 1'b0; ret_ip <= brk ? ip_pfx : brk_wait ? ip_first : ip;
                     if (t_nmi | (brk & nmi_pend)) begin vec <= 8'd2; nmi_pend <= 1'b0; end
+                    else if (v5_hwt) begin                       // V35: vector from the interrupt controller
+                        vec <= v5_ivec;
+                        if (v5_irq_bs) begin op <= 8'h2D; x5k <= 3'd2; k1 <= k_one << K_V5; end   // bank switching (BRKCS sequence)
+                    end
                     else if (t_intr | brk | brk_wait) xinta <= 1'b1;
                     else vec <= 8'd1;
                     if (E8) begin
                         e8 <= 1'b0; e_hm <= 1'b0; e_st <= 1'b0; e_nf <= 1'b0; e_cy <= 1'b0; e_psw <= 1'b0; e_abs <= 1'b0; e_cc <= 1'b0;
                         e_daa <= 1'b0; e_rst <= 1'b0; e_acm <= 2'd0; e_eas <= 2'd0; e_calln <= 1'b0; e_retem <= 1'b0; e_brkem <= 1'b0;
                     end
-                end else if (q_avail) begin
-                    op <= e8n ? t_op : q_byte;
+                end else if (q_avail & ~(V35 & (v5_hold | v5_dwant | v5_drun))) begin
+                    op <= e8n ? t_op : v5_brkx ? 8'hCD : qo;
                     k1 <= k_one << hcls_e;
-                    w <= e8n ? w_nec(t_cls, t_op) : NEC ? w_nec(hcls, q_byte) : w_of(hcls, q_byte);
-                    has_modrm <= e8n ? 1'b0 : NEC ? hm_nec(hcls) : hm_of(hcls);
+                    w <= e8n ? w_nec(t_cls, t_op) : v5_brkx ? 1'b1 : NEC ? w_nec(hcls, qo) : w_of(hcls, qo);
+                    has_modrm <= e8n ? 1'b0 : (v5_brkx | v5_trp) ? 1'b0 : NEC ? hm_nec(hcls) : hm_of(hcls);
                     ip_first <= ip;
                     if (E8) begin
                         e8 <= ~md; e_hm <= e8n & hm_nec(t_cls); e_st <= e8n & t_st; e_nf <= e8n & t_nf; e_cy <= e8n & t_cy; e_psw <= e8n & t_psw;
@@ -2259,11 +2340,11 @@ always_ff @(posedge clk) begin
                     end
                     if (hcls_e == K_PFX) begin
                         ip_pfx <= ip;
-                        if (q_byte[7:1] == 7'b1111_000) lock_v <= 1'b1;
+                        if (qo[7:1] == 7'b1111_000) lock_v <= 1'b1;
                         st <= S_PFX;
-                        if (q_byte[7:5] == 3'b001) begin ovr_v <= 1'b1; ovr_s <= q_byte[4:3]; end
-                        if (q_byte[7:1] == 7'b1111_001) begin rep_v <= 1'b1; rep_z <= q_byte[0]; rep_c <= 1'b0; end
-                        if (NEC & (q_byte[7:1] == 7'b0110_010)) begin rep_v <= 1'b1; rep_z <= q_byte[0]; rep_c <= 1'b1; end
+                        if (qo[7:5] == 3'b001) begin ovr_v <= 1'b1; ovr_s <= qo[4:3]; end
+                        if (qo[7:1] == 7'b1111_001) begin rep_v <= 1'b1; rep_z <= qo[0]; rep_c <= 1'b0; end
+                        if (NEC & (qo[7:1] == 7'b0110_010)) begin rep_v <= 1'b1; rep_z <= qo[0]; rep_c <= 1'b1; end
                     end else if (NEC & (hcls_e == K_X0F)) begin st <= S_X0F; ph <= 2'd0; end
                     else st <= S_DEC;
                 end
@@ -2273,6 +2354,14 @@ always_ff @(posedge clk) begin
                 if (ph == 2'd0) ph <= 2'd1;
                 else if (q_avail) begin
                     op <= q_byte; w <= q_byte[0]; has_modrm <= (q_byte[7:4] != 4'h2) | q_byte[3]; st <= S_DEC;
+                    // V35: MOVSPA BRKCS RETRBI FINT TSKSW MOVSPB STOP BTCLR (the second byte is not decrypted)
+                    if (V35 & ((q_byte == 8'h25) | (q_byte == 8'h2D) | (q_byte == 8'h91) | (q_byte == 8'h92) |
+                               (q_byte == 8'h94) | (q_byte == 8'h95) | (q_byte == 8'h9E) | (q_byte == 8'h9C))) begin
+                        k1 <= k_one << K_V5;
+                        has_modrm <= (q_byte == 8'h2D) | (q_byte == 8'h94) | (q_byte == 8'h95);
+                        x5k <= (q_byte == 8'h25) ? 3'd0 : (q_byte == 8'h95) ? 3'd1 : (q_byte == 8'h2D) ? 3'd2 : (q_byte == 8'h94) ? 3'd3 :
+                               (q_byte == 8'h91) ? 3'd4 : (q_byte == 8'h92) ? 3'd5 : (q_byte == 8'h9E) ? 3'd6 : 3'd7;
+                    end
                     if (E8 & (e8 | (q_byte == 8'hFF))) begin    // 8080 ED ED (CALLN) / ED FD (RETEM); native 0F FF (BRKEM)
                         e8 <= 1'b0; e_hm <= 1'b0; w <= 1'b1; has_modrm <= 1'b0;
                         if (~e8 | (q_byte == 8'hED)) begin op <= 8'hCD; k1 <= k_one << K_INT; e_brkem <= ~e8; e_calln <= e8; end
@@ -2401,6 +2490,10 @@ always_ff @(posedge clk) begin
                 if (kk[K_BOUND] & (u_ec == E_NOF) & bnd_out) begin
                     op <= 8'hCD; k1 <= k_one << K_INT; w <= 1'b1; has_modrm <= 1'b0; xint <= 1'b1; xinta <= 1'b0; vec <= 8'd5; ret_ip <= ip;
                 end
+                if (V35 & x5_trap) begin                  // V35 I/O / FPO trap: INT 19 / 7, return to the instruction start
+                    op <= 8'hCD; k1 <= k_one << K_INT; w <= 1'b1; has_modrm <= 1'b0; xint <= 1'b1; xinta <= 1'b0;
+                    vec <= x5_tv; ret_ip <= x5_rip;
+                end
                 if (u_mdw & md_err) begin                  // divide error: continue as INT 0
                     op <= 8'hCD; k1 <= k_one << K_INT; w <= 1'b1; has_modrm <= 1'b0; xint <= 1'b1; xinta <= 1'b0; vec <= 8'd0; ret_ip <= ip; md_err <= 1'b0;
                 end
@@ -2410,6 +2503,8 @@ always_ff @(posedge clk) begin
                     // writes; RETI / POP PSW restore it only while enabled, RETEM always and disables (UM 12-151,
                     // 12-168, 12-169, 12-176, 12-177)
                     if (E8 & k1[K_INT]) begin md <= ~e_brkem; if (e_brkem) mdwe <= 1'b1; end
+                    // V35 MF: interrupt entries return to the reset mode, BRKN forces native (MAME nec_interrupt)
+                    if (V35 & k1[K_INT]) mf <= x5_brkn | ~v5_sec;
                     if (E8 & (k1[K_IRET] | k1[K_POPF]) & (mdwe | e_retem)) md <= rdata[15];
                     if (E8 & e_retem) mdwe <= 1'b0;
                     brk <= (k1[K_STR] | kk[K_INSOUT]) & rep_v & u_jv;
@@ -2484,6 +2579,8 @@ always_ff @(posedge clk) begin
         wbv1 <= fin;
         wbv2 <= ((st == S_EX) & u_done & (u_wb | u_dec)) | (NEC & (st == S_DEC) & k1[K_XCHG] & mav & (mb[7:6] == 2'b11));
         c_n <= ~seg_ld; c_t <= ~seg_ld & ~k1[K_WAIT];
+        v5_inh <= V35 & (seg_ld | k1[K_POPF] | (k1[K_FLAG] & ((op == 8'hFA) | (op == 8'hFB))) | k1[K_IRET] |
+                         (kk[K_V5] & ((op == 8'h95) | (op == 8'h92))));
         ci_x <= ~seg_ld & (op != 8'hFB) & ~k1[K_IRET] & ((cm_f & (cm_fs == F_X)) ? cm_fv[6] : (cm_f & (cm_fs == F_MEM)) ? 1'b0 : f_i);
         ci_m <= ~seg_ld & (op != 8'hFB) & ~k1[K_IRET] & cm_f & (cm_fs == F_MEM);
         wb_lo <= {8{cm_r & (cm_rw | ~cm_ri[2])}} & (8'd1 << (cm_rw ? cm_ri : {1'b0, cm_ri[1:0]}));
@@ -2536,6 +2633,27 @@ always_ff @(posedge clk) begin
             {f_d, f_i, f_t} <= wbf_v[7:5];
             if (~(E8 & wbf_cy)) {f_s, f_z, f_a, f_p} <= wbf_v[4:1];
             f_c <= wbf_v[0];
+            if (V35 & wbf_mem) begin ibrk <= mem[1]; f0 <= mem[3]; f1 <= mem[5]; mf <= mem[15]; end   // POP PSW / RETI
+        end
+        if (V35) begin
+            if (v5_f01_we) {f1, f0} <= v5_f01_wd;
+            if (x5_psw) begin                   // TSKSW / RETRBI: PSW from the save area (RB by the bank switch)
+                {f_o, f_d, f_i, f_t, f_s, f_z} <= x5_pv[11:6]; f_a <= x5_pv[4]; f_p <= x5_pv[2]; f_c <= x5_pv[0];
+                ibrk <= x5_pv[1]; f0 <= x5_pv[3]; f1 <= x5_pv[5]; mf <= x5_pv[15];
+            end
+            if (x5_brkcs) begin f_i <= 1'b0; f_t <= 1'b0; mf <= ~v5_sec; end
+            if (x5_wss) sr[2] <= x5_bpv;        // MOVSPA (bank port data, registered)
+            if (x5_wsp) r[4] <= x5_bpv;
+            if (v5_xw_en) case (v5_xw_slot)     // memory write to a register slot of the current bank
+                4'd4: sr[3] <= {v5_xw_lane[1] ? v5_xw_d[15:8] : sr[3][15:8], v5_xw_lane[0] ? v5_xw_d[7:0] : sr[3][7:0]};
+                4'd5: sr[2] <= {v5_xw_lane[1] ? v5_xw_d[15:8] : sr[2][15:8], v5_xw_lane[0] ? v5_xw_d[7:0] : sr[2][7:0]};
+                4'd6: sr[1] <= {v5_xw_lane[1] ? v5_xw_d[15:8] : sr[1][15:8], v5_xw_lane[0] ? v5_xw_d[7:0] : sr[1][7:0]};
+                4'd7: sr[0] <= {v5_xw_lane[1] ? v5_xw_d[15:8] : sr[0][15:8], v5_xw_lane[0] ? v5_xw_d[7:0] : sr[0][7:0]};
+                default: if (v5_xw_slot >= 4'd8)
+                    r[4'd15 - v5_xw_slot] <= {v5_xw_lane[1] ? v5_xw_d[15:8] : r[4'd15 - v5_xw_slot][15:8],
+                                              v5_xw_lane[0] ? v5_xw_d[7:0] : r[4'd15 - v5_xw_slot][7:0]};
+            endcase
+            if (v5_bsw) begin r <= v5_ld_r; sr <= v5_ld_s; rb <= v5_nb; end
         end
 
 `ifdef X86SV_TESTLOAD
@@ -2545,6 +2663,7 @@ always_ff @(posedge clk) begin
             f_a <= tl_flags[4]; f_p <= tl_flags[2]; f_c <= tl_flags[0];
             st <= S_OP; commit <= 1'b0; ovr_v <= 1'b0; rep_v <= 1'b0; op <= 8'h90; nim <= 1'b0; k1 <= k_one << K_XCHGA; w <= 1'b1; has_modrm <= 1'b0; tf_s <= 1'b0;
             md <= tl_md; mdwe <= tl_mdwe; e8 <= 1'b0; e_hm <= 1'b0;
+            if (V35) begin mf <= tl_flags[15]; rb <= tl_flags[14:12]; f1 <= tl_flags[5]; f0 <= tl_flags[3]; ibrk <= tl_flags[1]; end
         end
 `endif
     end
@@ -2566,6 +2685,389 @@ generate if (EXT) begin : g_dly
     assign dly_on = (st == S_EX) & (dlc != 5'd0);
 end else begin : g_nodly
     assign dly_on = 1'b0;
+end endgenerate
+
+// ================================================================ V35 (x86sv35)
+logic        x5_psw, x5_brkcs, x5_wss, x5_wsp, x5_brkn;
+logic [15:0] x5_pv, x5_bpv;
+logic  [7:0] x5_tv;
+logic [15:0] x5_rip;
+assign v5_rb  = rb;
+assign v5_iack = take & v5_hwt;
+assign v5_mf  = mf;
+assign v5_f01 = {f1, f0};
+
+// V35: Table 2-8 execution clocks (V35 columns, T = 0) of the instruction just finished (NEC V25 / V35 instructions
+// UM, verify/datasheet/v25v35_table2-8.csv). on = PRC.RAMEN; tk = branch taken; xv = the data-dependent part
+// (v35_var: REP elements, shift count, PREPARE level, BCD-string length, bit-field length), registered beforehand.
+// Ranges and gaps: Claude/x86sv/v35_spec.md.
+function automatic logic [15:0] v35_clk(input logic [7:0] o, input logic x, input logic [7:0] o2, input logic [7:0] mr,
+                                        input logic on, input logic rp, input logic tk, input logic [15:0] xv);
+    logic [15:0] eac, c;
+    logic        mm, wd;
+    logic [2:0]  rg;
+    eac = (mr[7:6] == 2'd2) ? 16'd4 : 16'd3;
+    mm = mr[7:6] != 2'd3;
+    rg = mr[5:3];
+    wd = o[0];
+    c  = 16'd2;
+    if (x) begin                                                // 0F xx
+        wd = o2[0];
+        casez (o2)
+            8'b0001_?00?: c = mm ? eac + (o2[3] ? 16'd9 : 16'd12) : (o2[3] ? 16'd6 : 16'd7);           // TEST1
+            8'b0001_?01?: c = mm ? eac + (o2[3] ? (on ? 16'd13 : (wd ? 16'd9 : 16'd10)) : (on ? 16'd16 : 16'd13))
+                                 : (o2[3] ? 16'd7 : 16'd8);                                               // CLR1
+            8'b0001_?1??: c = mm ? eac + (o2[3] ? (on ? 16'd12 : 16'd9) : (on ? 16'd15 : 16'd12))          // SET1 NOT1
+                                 : (o2[3] ? 16'd6 : 16'd7);
+            8'h20, 8'h22, 8'h26: c = xv;                                                                // ADD4S SUB4S CMP4S
+            8'h25:        c = 16'd16;                                                                   // MOVSPA
+            8'h28:        c = mm ? eac + (on ? 16'd20 : 16'd18) : 16'd17;                                // ROL4
+            8'h2A:        c = mm ? eac + (on ? 16'd26 : 16'd24) : 16'd21;                                // ROR4
+            8'h2D:        c = 16'd15;                                                                   // BRKCS
+            8'h31, 8'h39, 8'h33, 8'h3B: c = xv;                                                         // INS EXT
+            8'h91:        c = 16'd12;                                                                   // RETRBI
+            8'h92:        c = 16'd2;                                                                    // FINT
+            8'h94:        c = 16'd20;                                                                   // TSKSW
+            8'h95:        c = 16'd11;                                                                   // MOVSPB
+            8'h9C:        c = tk ? 16'd29 : 16'd21;                                                     // BTCLR
+            default:      c = 16'd2;
+        endcase
+    end else casez (o)
+        8'b00??_?0??: if (o[2:1] == 2'b00) c = mm ? ((o[5:3] == 3'd7) ? eac + 16'd7 : eac + (on ? 16'd10 : 16'd7)) : 16'd2;  // ALU r/m, reg
+                      else c = mm ? eac + 16'd7 : 16'd2;                                                 // ALU reg, r/m
+        8'b00??_?10?: c = wd ? 16'd6 : 16'd5;                                                           // ALU acc, imm
+        8'b001?_?110, 8'hF0, 8'hF2, 8'hF3, 8'h64, 8'h65: c = 16'd2;                                    // prefixes
+        8'h27, 8'h2F: c = 16'd9;                                                                        // ADJ4A ADJ4S
+        8'h37, 8'h3F: c = 16'd17;                                                                       // ADJBA ADJBS
+        8'b0100_????: c = 16'd2;                                                                        // INC DEC reg16
+        8'b0101_0???: c = on ? 16'd13 : 16'd9;                                                          // PUSH reg16
+        8'b0101_1???: c = 16'd11;                                                                       // POP reg16
+        8'h60:        c = on ? 16'd74 : 16'd50;                                                         // PUSH R
+        8'h61:        c = on ? 16'd74 : 16'd58;                                                         // POP R
+        8'h62:        c = eac + 16'd24;                                                                  // CHKIND
+        8'h63, 8'hF1: c = on ? 16'd51 : 16'd39;                                                         // BRKN BRKS (as BRK imm8)
+        8'h66, 8'h67, 8'b1101_1???: c = on ? 16'd55 : 16'd43;                                           // FPO2 FPO1
+        8'h68:        c = on ? 16'd13 : 16'd10;                                                         // PUSH imm16
+        8'h6A:        c = on ? 16'd12 : 16'd9;                                                          // PUSH imm8
+        8'h69:        c = mm ? eac + 16'd53 : 16'd50;                                                    // MUL imm16
+        8'h6B:        c = mm ? eac + 16'd52 : 16'd49;                                                    // MUL imm8
+        8'h6C, 8'h6D, 8'h6E, 8'h6F:                                                                     // INM OUTM
+                      c = rp ? xv : (wd ? (on ? 16'd19 : 16'd15) : (on ? 16'd21 : 16'd19));
+        8'b0111_????: c = tk ? 16'd15 : 16'd8;                                                          // Bcc
+        8'h80, 8'h81, 8'h82, 8'h83:                                                                     // ALU imm group
+                      if (!mm) c = (wd ? 16'd6 : 16'd5);
+                      else if (rg == 3'd7) c = eac + (wd ? 16'd9 : 16'd8);
+                      else c = eac + (on ? (wd ? 16'd12 : ((rg == 3'd2) ? 16'd10 : 16'd11)) : (wd ? 16'd8 : 16'd9));
+        8'h84, 8'h85: c = mm ? eac + (wd ? 16'd11 : 16'd12) : 16'd4;                                     // TEST r/m, reg
+        8'h86, 8'h87: c = mm ? eac + (on ? 16'd12 : 16'd9) : 16'd3;                                      // XCH
+        8'h88, 8'h89: c = mm ? eac + (on ? 16'd5 : 16'd2) : 16'd2;                                       // MOV r/m, reg
+        8'h8A, 8'h8B: c = mm ? eac + 16'd7 : 16'd2;                                                      // MOV reg, r/m
+        8'h8C:        c = mm ? eac + (on ? 16'd6 : 16'd3) : 16'd3;                                       // MOV r/m, sreg
+        8'h8D:        c = eac + 16'd2;                                                                   // LDEA
+        8'h8E:        c = mm ? eac + 16'd9 : 16'd4;                                                      // MOV sreg, r/m
+        8'h8F:        c = mm ? eac + (on ? 16'd14 : 16'd11) : 16'd11;                                    // POP r/m
+        8'b1001_0???: c = 16'd4;                                                                        // XCH AW, reg16
+        8'h98:        c = 16'd3;                                                                        // CVTBW
+        8'h99:        c = 16'd8;                                                                        // CVTWL
+        8'h9A:        c = on ? 16'd36 : 16'd32;                                                         // CALL far
+        8'h9B:        c = 16'd2;                                                                        // POLL (+ wait)
+        8'h9C:        c = on ? 16'd9 : 16'd6;                                                           // PUSH PSW
+        8'h9D:        c = 16'd13;                                                                       // POP PSW
+        8'h9E:        c = 16'd3;                                                                        // MOV PSW, AH
+        8'h9F:        c = 16'd2;                                                                        // MOV AH, PSW
+        8'hA0, 8'hA1: c = 16'd10;                                                                       // MOV acc, dmem
+        8'hA2, 8'hA3: c = on ? 16'd8 : 16'd5;                                                           // MOV dmem, acc
+        8'hA4, 8'hA5: c = rp ? xv : (on ? 16'd22 : (wd ? 16'd19 : 16'd17));                              // MOVBK
+        8'hA6, 8'hA7: c = rp ? xv : (on ? 16'd25 : (wd ? 16'd19 : 16'd21));                              // CMPBK
+        8'hA8, 8'hA9: c = wd ? 16'd6 : 16'd5;                                                           // TEST acc, imm
+        8'hAA, 8'hAB: c = rp ? xv : (on ? 16'd13 : 16'd10);                                             // STM
+        8'hAC, 8'hAD: c = rp ? xv : 16'd13;                                                             // LDM
+        8'hAE, 8'hAF: c = rp ? xv : (wd ? 16'd19 : 16'd18);                                             // CMPM
+        8'b1011_0???: c = 16'd5;                                                                        // MOV reg8, imm
+        8'b1011_1???: c = 16'd6;                                                                        // MOV reg16, imm
+        8'hC0, 8'hC1: c = (mm ? eac + (on ? 16'd15 : 16'd12) : 16'd9) + xv;                              // shift imm8
+        8'hC2, 8'hC3: c = 16'd19;                                                                       // RET
+        8'hC4, 8'hC5: c = eac + 16'd17;                                                                  // MOV DS1 / DS0
+        8'hC6, 8'hC7: c = mm ? eac + 16'd6 : (wd ? 16'd6 : 16'd5);                                       // MOV r/m, imm
+        8'hC8:        c = xv;                                                                           // PREPARE
+        8'hC9:        c = 16'd11;                                                                       // DISPOSE
+        8'hCA:        c = 16'd28;                                                                       // RET far pop-value
+        8'hCB:        c = 16'd27;                                                                       // RET far
+        8'hCC:        c = on ? 16'd50 : 16'd38;                                                         // BRK 3
+        8'hCD:        c = on ? 16'd51 : 16'd39;                                                         // BRK imm8
+        8'hCE:        c = tk ? (on ? 16'd50 : 16'd38) : 16'd2;                                          // BRKV
+        8'hCF:        c = on ? 16'd42 : 16'd36;                                                         // RETI
+        8'hD0, 8'hD1: c = mm ? eac + (on ? 16'd16 : 16'd13) : 16'd8;                                     // shift 1
+        8'hD2, 8'hD3: c = (mm ? eac + (on ? 16'd19 : 16'd16) : 16'd11) + xv;                             // shift CL
+        8'hD4:        c = 16'd19;                                                                       // CVTBD
+        8'hD5:        c = 16'd20;                                                                       // CVTDB
+        8'hD7:        c = 16'd11;                                                                       // TRANS
+        8'hE0, 8'hE1, 8'hE2: c = tk ? 16'd17 : 16'd8;                                                   // DBNZNE DBNZE DBNZ
+        8'hE3:        c = tk ? 16'd15 : 16'd8;                                                          // BCWZ
+        8'hE4, 8'hE5: c = 16'd15;                                                                       // IN acc, imm8
+        8'hE6, 8'hE7: c = wd ? 16'd9 : 16'd11;                                                          // OUT imm8, acc
+        8'hE8:        c = on ? 16'd21 : 16'd17;                                                         // CALL near
+        8'hE9, 8'hEB: c = 16'd12;                                                                       // BR near / short
+        8'hEA:        c = 16'd15;                                                                       // BR far
+        8'hEC, 8'hED: c = 16'd14;                                                                       // IN acc, DW
+        8'hEE, 8'hEF: c = 16'd9;                                                                        // OUT DW, acc
+        8'hF4:        c = 16'd2;                                                                        // HALT (then standby)
+        8'hF5, 8'hF8, 8'hF9, 8'hFC, 8'hFD: c = 16'd2;                                                   // NOT1 CLR1 SET1 CY / DIR
+        8'hFA:        c = 16'd4;                                                                        // DI
+        8'hFB:        c = 16'd12;                                                                       // EI
+        8'hF6, 8'hF7: case (rg)                                                                         // group 3
+                          3'd0, 3'd1: c = mm ? eac + (wd ? 16'd10 : 16'd9) : (wd ? 16'd8 : 16'd7);         // TEST imm
+                          3'd2: c = mm ? eac + (on ? (wd ? 16'd13 : 16'd10) : 16'd10) : 16'd5;           // NOT
+                          3'd3: c = mm ? eac + (on ? 16'd13 : 16'd10) : 16'd5;                           // NEG
+                          3'd4: c = wd ? (mm ? eac + 16'd33 : 16'd32) : (mm ? eac + 16'd27 : 16'd24);     // MULU
+                          3'd5: c = wd ? (mm ? eac + 16'd51 : 16'd48) : (mm ? eac + 16'd43 : 16'd40);     // MUL (max)
+                          3'd6: c = wd ? (mm ? eac + 16'd43 : 16'd39) : (mm ? eac + 16'd34 : 16'd31);     // DIVU
+                          default: c = wd ? (mm ? eac + 16'd67 : 16'd67 - 16'd3) : (mm ? eac + 16'd59 : 16'd56);  // DIV (max)
+                      endcase
+        8'hFE, 8'hFF: case (rg)
+                          3'd0, 3'd1: c = mm ? eac + (on ? 16'd13 : (wd ? 16'd9 : 16'd11)) : 16'd5;      // INC DEC r/m
+                          3'd2: c = mm ? eac + (on ? 16'd24 : 16'd22) : (on ? 16'd21 : 16'd17);          // CALL r/m
+                          3'd3: c = eac + (on ? 16'd32 : 16'd20);                                        // CALL mem32
+                          3'd4: c = mm ? eac + 16'd16 : 16'd13;                                          // BR r/m
+                          3'd5: c = eac + 16'd23;                                                        // BR mem32
+                          3'd6: c = mm ? eac + (on ? 16'd16 : 16'd12) : (on ? 16'd13 : 16'd9);           // PUSH r/m
+                          default: c = 16'd2;
+                      endcase
+        8'h06, 8'h0E, 8'h16, 8'h1E: c = on ? 16'd10 : 16'd7;                                            // PUSH sreg
+        8'h07, 8'h17, 8'h1F: c = 16'd12;                                                                // POP sreg
+        default:      c = 16'd2;
+    endcase
+    v35_clk = c;
+endfunction
+
+// REP string ops: clocks per element (Table 2-8 V35 columns, T = 0)
+function automatic logic [4:0] v35_per(input logic [7:0] o, input logic on);
+    case (o)
+        8'h6C, 8'h6E: v35_per = on ? 5'd15 : 5'd13;     8'h6D, 8'h6F: v35_per = on ? 5'd13 : 5'd9;     // INM OUTM
+        8'hA4: v35_per = on ? 5'd18 : 5'd13;            8'hA5: v35_per = on ? 5'd18 : 5'd10;           // MOVBK
+        8'hA6, 8'hA7: v35_per = 5'd23;                                                                  // CMPBK
+        8'hAA: v35_per = on ? 5'd9 : 5'd7;              8'hAB: v35_per = on ? 5'd9 : 5'd5;             // STM
+        8'hAC, 8'hAD: v35_per = 5'd11;                  8'hAE, 8'hAF: v35_per = 5'd16;                 // LDM CMPM
+        default: v35_per = 5'd0;
+    endcase
+endfunction
+
+// the data-dependent part of v35_clk: p = the REP elements' clocks so far (accumulated, timing: no multiply),
+// n = shift count / PREPARE level, m = BCD-string byte pairs, bl = bit-field length (INS / EXT linear in the length:
+// no NEC rule, inferred)
+function automatic logic [15:0] v35_var(input logic [7:0] o, input logic [7:0] o2, input logic on, input logic [15:0] p,
+                                        input logic [15:0] n, input logic [7:0] m, input logic [4:0] bl);
+    case (o)
+        8'h6C, 8'h6D, 8'h6E, 8'h6F: v35_var = 16'd18 + p;
+        8'hA4, 8'hA5, 8'hA6, 8'hA7, 8'hAA, 8'hAB, 8'hAC, 8'hAD, 8'hAE, 8'hAF: v35_var = 16'd16 + p;
+        8'hC0, 8'hC1, 8'hD2, 8'hD3: v35_var = {n[14:0], 1'b0};
+        8'hC8: v35_var = (n == 16'd0) ? 16'd26 : (n == 16'd1) ? 16'd37 : 16'd44 + 16'd19 * (n - 16'd1);
+        8'h0F: case (o2)
+            8'h20, 8'h22: v35_var = 16'd22 + (on ? 16'd30 : 16'd28) * {8'd0, m};
+            8'h26:        v35_var = 16'd22 + 16'd25 * {8'd0, m};
+            8'h31, 8'h39: v35_var = 16'd63 + ((16'd92 * {11'd0, bl}) >> 4) + {15'd0, o2[3]};
+            8'h33, 8'h3B: v35_var = 16'd41 + 16'd5 * {11'd0, bl} + {15'd0, o2[3]};
+            default:      v35_var = 16'd0;
+        endcase
+        default: v35_var = 16'd0;
+    endcase
+endfunction
+
+generate if (V35) begin : g_v35
+    // ---------------------------------------------------------------- V35 sequencer: V25 instructions and traps
+    // MOVSPA (0F 25), BRKCS (0F 2D), RETRBI (0F 91), FINT (0F 92), TSKSW (0F 94), MOVSPB (0F 95), STOP (0F 9E),
+    // BTCLR (0F 9C), I/O / FPO traps (HW UM 4.11.2-3). Register bank slots: 1 vector PC, 2 PSW save, 3 PC save,
+    // 5 SS, 11 SP (UM figure 3-2).
+    // The sequencer selects on x5k, a 3-bit code the decoder latches with the opcode (0 MOVSPA, 1 MOVSPB, 2 BRKCS,
+    // 3 TSKSW, 4 RETRBI, 5 FINT, 6 STOP, 7 BTCLR), not on the 8-bit op: Quartus 17 reduced a case on op here to a
+    // few opcode bits ("case item expressions are onehot"), so on hardware FINT ran as RETRBI and STOP as BTCLR.
+    logic  [3:0] xs;                    // step
+    logic [15:0] xa, xc;                // saved PSW / PC, values read
+    logic  [2:0] xb;                    // target bank
+    logic  [7:0] xsfr, xbit, xdisp;
+    logic        tr_io, tr_fpo, bkn, inpfx;
+    logic        hbs;                   // the BRKCS sequence runs for a bank-switching interrupt (bank hlv)
+    logic  [2:0] hlv;
+    logic [15:0] ip0;                   // first byte of the instruction (prefix included)
+    wire         act  = (st == S_EX) & kk[K_V5];
+    logic [15:0] bpq;                   // bank port read data, registered
+    logic        b_en, b_wr;            // bank port request, registered into v5_bp_* (timing)
+    logic  [2:0] b_bank;
+    logic  [3:0] b_slot;
+    logic [15:0] b_wd;
+    always_ff @(posedge clk) begin
+        if (reset) begin v5_bp_en <= 1'b0; v5_bp_wr <= 1'b0; v5_bp_bank <= 3'd0; v5_bp_slot <= 4'd0; v5_bp_wd <= 16'd0; end
+        else if (ce) begin
+            bpq <= v5_bp_rd;
+            v5_bp_en <= b_en; v5_bp_wr <= b_wr; v5_bp_bank <= b_bank; v5_bp_slot <= b_slot; v5_bp_wd <= b_wd;
+        end
+    end
+    wire  [2:0]  rbk  = r[mrm[2:0]][2:0];   // bank number from the ModRM register (MAME GetRB: register form)
+    wire  [7:0]  o2   = op;
+    always_comb begin
+        x5_end = 1'b0; x5_req = 1'b0; x5_wr = 1'b0; x5_segv = 16'd0; x5_off = 16'd0; x5_wd = 16'd0;
+        x5_flush = 1'b0; x5_fgo = 1'b0; x5_fip = ip; x5_pop = 1'b0; x5_trap = 1'b0; x5_tv = 8'd0; x5_rip = ip0;
+        x5_psw = 1'b0; x5_pv = xa; x5_brkcs = 1'b0; x5_wss = 1'b0; x5_wsp = 1'b0;
+        v5_bsw = 1'b0; v5_nb = xb; b_en = 1'b0; b_wr = 1'b0; b_bank = rb; b_slot = 4'd0; b_wd = 16'd0;
+        v5_fint = 1'b0; v5_stop = 1'b0;
+        if (act) begin
+            if (tr_io | tr_fpo) begin x5_trap = 1'b1; x5_tv = tr_io ? 8'd19 : 8'd7; end
+            else case (x5k)   // all eight codes: no default
+                // bank port: a request (b_*) reaches the slots one clock later (registered, v5_bp_*); its read data is
+                // bpq two steps after the request
+                3'd0: case (xs)                            // MOVSPA: SS, SP of the previous bank (PSW save RB)
+                    4'd0: begin b_en = 1'b1; b_slot = 4'd2; end
+                    4'd1, 4'd2: ;                           // 2: xb <= previous bank (bpq)
+                    4'd3: begin b_en = 1'b1; b_bank = xb; b_slot = 4'd5; end
+                    4'd4: begin b_en = 1'b1; b_bank = xb; b_slot = 4'd11; end
+                    4'd5: x5_wss = 1'b1;
+                    default: begin x5_wsp = 1'b1; x5_end = 1'b1; end
+                endcase
+                3'd1: case (xs)                            // MOVSPB reg16: SS, SP to bank reg16 (step 0 latches the bank)
+                    4'd0: ;
+                    4'd1: begin b_en = 1'b1; b_wr = 1'b1; b_bank = xb; b_slot = 4'd5; b_wd = sr[2]; end
+                    default: begin b_en = 1'b1; b_wr = 1'b1; b_bank = xb; b_slot = 4'd11; b_wd = r[4]; x5_end = 1'b1; end
+                endcase
+                3'd2: case (xs)                            // BRKCS reg16 / bank-switching interrupt (step 0 latches)
+                    4'd0: ;
+                    4'd1: begin v5_bsw = xb != rb; v5_nb = xb; end
+                    4'd2: begin b_en = 1'b1; b_wr = 1'b1; b_bank = xb; b_slot = 4'd2; b_wd = xa; x5_brkcs = 1'b1; end
+                    4'd3: begin b_en = 1'b1; b_wr = 1'b1; b_bank = xb; b_slot = 4'd3; b_wd = xc; end
+                    4'd4: begin b_en = 1'b1; b_bank = xb; b_slot = 4'd1; end
+                    4'd5: ;
+                    default: begin x5_flush = 1'b1; x5_fgo = 1'b1; x5_fip = bpq; x5_end = 1'b1; end
+                endcase
+                3'd3: case (xs)                            // TSKSW reg16
+                    4'd0: begin b_en = 1'b1; b_wr = 1'b1; b_slot = 4'd2; b_wd = flags; end
+                    4'd1: begin b_en = 1'b1; b_wr = 1'b1; b_slot = 4'd3; b_wd = ip; end
+                    4'd2: ;                                 // the PC save lands
+                    4'd3: begin v5_bsw = xb != rb; v5_nb = xb; end
+                    4'd4: begin b_en = 1'b1; b_bank = xb; b_slot = 4'd2; end
+                    4'd5: begin b_en = 1'b1; b_bank = xb; b_slot = 4'd3; end
+                    4'd6: begin x5_psw = 1'b1; x5_pv = bpq; end
+                    default: begin x5_flush = 1'b1; x5_fgo = 1'b1; x5_fip = bpq; x5_end = 1'b1; end
+                endcase
+                3'd4: case (xs)                            // RETRBI
+                    4'd0: begin b_en = 1'b1; b_slot = 4'd2; end
+                    4'd1: begin b_en = 1'b1; b_slot = 4'd3; end
+                    4'd2, 4'd3: ;                           // 2: xa <= PSW save, 3: xc <= PC save (bpq)
+                    4'd4: begin x5_psw = 1'b1; x5_pv = xa; v5_bsw = xa[14:12] != rb; v5_nb = xa[14:12]; end
+                    default: begin x5_flush = 1'b1; x5_fgo = 1'b1; x5_fip = xc; x5_end = 1'b1; end
+                endcase
+                3'd5: begin v5_fint = 1'b1; x5_end = 1'b1; end   // FINT
+                3'd6: begin v5_stop = 1'b1; x5_end = 1'b1; end   // STOP
+                3'd7: case (xs)                            // BTCLR sfr, imm3, short-label
+                    4'd0, 4'd1, 4'd2: x5_pop = 1'b1;
+                    4'd3: begin x5_req = 1'b1; x5_segv = {v5_idb, 8'h00}; x5_off = {8'h0F, xsfr}; end
+                    4'd4: if (!xc[{1'b0, xbit[2:0]}]) x5_end = 1'b1;
+                          else begin x5_req = 1'b1; x5_wr = 1'b1; x5_segv = {v5_idb, 8'h00}; x5_off = {8'h0F, xsfr};
+                                     x5_wd = {8'h00, xc[7:0] & ~(8'd1 << xbit[2:0])}; end
+                    default: begin x5_flush = 1'b1; x5_fgo = 1'b1; x5_fip = ip + {{8{xdisp[7]}}, xdisp}; x5_end = 1'b1; end
+                endcase
+            endcase
+        end
+    end
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            xs <= 4'd0; xa <= 16'd0; xc <= 16'd0; xb <= 3'd0; xsfr <= 8'd0; xbit <= 8'd0; xdisp <= 8'd0;
+            tr_io <= 1'b0; tr_fpo <= 1'b0; bkn <= 1'b0; inpfx <= 1'b0; ip0 <= 16'd0; hbs <= 1'b0; hlv <= 3'd0;
+        end else if (ce) begin
+            if (take) begin hbs <= v5_hwt & v5_irq_bs; hlv <= v5_ilvl; end
+            else if ((st == S_OP) & q_pop) hbs <= 1'b0;
+            // at each opcode / prefix byte: first byte address, trap kind, BRKN
+            if ((st == S_OP) & q_pop) begin
+                if (~inpfx) ip0 <= ip;
+                inpfx <= hcls_e == K_PFX;
+                tr_io <= v5_tio; tr_fpo <= v5_tfpo; bkn <= qo == 8'h63;
+            end
+            if (take) begin tr_io <= 1'b0; tr_fpo <= 1'b0; bkn <= 1'b0; inpfx <= 1'b0; end
+`ifdef X86SV_V35DBG
+            if (act) $display("x5 op %02X xs %0d st %0d u_done %b u_end %b x5_end %b flush %b fgo %b bsw %b ip %04X", o2, xs, st,
+                              u_done, u_end, x5_end, flush, fgo, v5_bsw, ip);
+`endif
+            if (~act) xs <= 4'd0;
+            else case (x5k)
+                3'd0: begin
+                    if (xs == 4'd2) xb <= bpq[14:12];
+                    xs <= xs + 4'd1;
+                end
+                3'd1: begin if (xs == 4'd0) xb <= rbk; xs <= xs + 4'd1; end
+                3'd2: begin if (xs == 4'd0) begin xa <= flags; xc <= hbs ? ret_ip : ip; xb <= hbs ? hlv : rbk; end xs <= xs + 4'd1; end
+                3'd3: begin if (xs == 4'd0) xb <= rbk; xs <= xs + 4'd1; end
+                3'd4: begin
+                    if (xs == 4'd2) xa <= bpq;
+                    if (xs == 4'd3) xc <= bpq;
+                    xs <= xs + 4'd1;
+                end
+                3'd7: case (xs)
+                    4'd0: if (q_avail) begin xsfr <= q_byte; xs <= 4'd1; end
+                    4'd1: if (q_avail) begin xbit <= q_byte; xs <= 4'd2; end
+                    4'd2: if (q_avail) begin xdisp <= q_byte; xs <= 4'd3; end
+                    4'd3: if (rel) begin xc <= rdata; xs <= 4'd4; end
+                    4'd4: if (!xc[{1'b0, xbit[2:0]}]) xs <= 4'd0; else if (rel) xs <= 4'd5;
+                    default: xs <= 4'd0;
+                endcase
+                3'd5, 3'd6: ;                            // FINT, STOP: no steps
+            endcase
+        end
+    end
+    assign x5_brkn = bkn;
+    assign x5_bpv  = bpq;
+
+    // ---------------------------------------------------------------- Table 2-8 instruction clock count
+    // starts at each opcode / prefix byte or interrupt entry; pauses while the EU waits for a queue byte inside the
+    // instruction or for the bus (contention, wait states); the next opcode pop waits until the count is reached
+    logic [15:0] vc, vt, vn, vrq;          // vrq: REP elements' clocks so far (v35_per accumulated)
+    logic  [7:0] vo, vcl, vlv;
+    logic        vtk, vhw, vhb, vhi;       // hardware interrupt entry (bank switching), INT pin entry
+    wire starve = ~q_avail & (((st == S_EX) & (v_q | x5_pop | (u_qw & ~qw_got))) | ((st == S_DEC) & has_modrm) |
+                              ((st == S_EA) & ((ph == 2'd1) | ea_two)) | ((st == S_X0F) & (ph == 2'd1)));
+    wire [15:0] vnn = ((vo == 8'hD2) | (vo == 8'hD3)) ? {8'd0, vcl} : ((vo == 8'hC0) | (vo == 8'hC1)) ? {8'd0, imm[7:0]} :
+                      (vo == 8'hC8) ? {8'd0, vlv} : vn;
+
+    logic [15:0] vxq;                    // v35_var, registered every clock from registered inputs
+    logic [15:0] vnq;                    // vnn registered (shift count / PREPARE level are captured long before the end)
+    wire        vdec = (st == S_EX) & u_done & u_dec & rep_v & (k1[K_STR] | kk[K_INSOUT]);   // a REP element ends now
+    logic       vdq;                     // ... ended last clock (vxq lags the element count by one clock)
+    wire [15:0] vfin = vhw ? (vhb ? 16'd34 : 16'd60) : vhi ? 16'd64 : tr_fpo ? (v5_ramen ? 16'd55 : 16'd43) : tr_io ? (v5_ramen ? 16'd51 : 16'd39) :
+                       v35_clk(vo, vo == 8'h0F, op, (st == S_DEC) ? mb : mrm, v5_ramen, rep_v, vtk,
+                               vxq + ((vdec ^ vdq) ? {11'd0, v35_per(vo, v5_ramen)} :
+                                      (vdec & vdq) ? {10'd0, v35_per(vo, v5_ramen), 1'b0} : 16'd0));
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            vc <= 16'd0; vt <= 16'd0; vn <= 16'd0; vrq <= 16'd0; vxq <= 16'd0; vnq <= 16'd0; vdq <= 1'b0; vo <= 8'h90; vcl <= 8'd0; vlv <= 8'd0; vtk <= 1'b0; vhw <= 1'b0; vhb <= 1'b0; vhi <= 1'b0;
+        end else if (ce) begin
+            if (((st == S_OP) & q_pop) | take) begin
+                vc <= 16'd1; vn <= 16'd0; vrq <= 16'd0; vtk <= 1'b0;
+                vo <= take ? 8'hCD : qo;
+                vhw <= take & (t_nmi | v5_hwt); vhb <= take & v5_hwt & v5_irq_bs;
+                vhi <= take & (t_intr | brk | brk_wait) & ~(t_nmi | (brk & nmi_pend)) & ~v5_hwt;   // INT pin entry:
+                                                         // 57 + 3y to the vector, 7 + m (HW UM 4.16.6)
+            end else if (~(starve | v5_wait | v5_dstl) & (vc != 16'hFFFF)) vc <= vc + 16'd1;
+            if (st == S_PFX) vt <= 16'd2;
+            if (fin) vt <= vfin;
+            if ((st == S_DEC) & ~(vo == 8'h0F)) vcl <= r[1][7:0];
+            if (st == S_X0F) vcl <= r[1][7:0];
+            if ((st == S_EX) & u_done & u_ld & kk[K_ENTER]) vlv <= tmp2[7:0];
+            if (vdec) begin vn <= vn + 16'd1; vrq <= vrq + {11'd0, v35_per(vo, v5_ramen)}; end
+            vnq <= vnn;
+            vxq <= v35_var(vo, op, v5_ramen, vrq, vnq, (vcl + 8'd1) >> 1, bf_l);   // from registered counts (lag: vdq)
+            vdq <= vdec;
+`ifdef X86SV_V35DBG
+            if (fin) $display("v35 fin vo %02X op %02X vt %0d vc %0d vn %0d vxq %0d vdec %b", vo, op, vfin, vc, vn, vxq, vdec);
+`endif
+            if (flush) vtk <= 1'b1;
+        end
+    end
+    assign v5_hold = vc < vt;
+end else begin : g_nov35
+    always_comb begin
+        x5_end = 1'b0; x5_req = 1'b0; x5_wr = 1'b0; x5_segv = 16'd0; x5_off = 16'd0; x5_wd = 16'd0;
+        x5_flush = 1'b0; x5_fgo = 1'b0; x5_fip = 16'd0; x5_pop = 1'b0; x5_trap = 1'b0; x5_tv = 8'd0; x5_rip = 16'd0;
+        x5_psw = 1'b0; x5_pv = 16'd0; x5_brkcs = 1'b0; x5_wss = 1'b0; x5_wsp = 1'b0; x5_brkn = 1'b0; x5_bpv = 16'd0;
+        v5_bsw = 1'b0; v5_nb = 3'd0; v5_bp_en = 1'b0; v5_bp_wr = 1'b0; v5_bp_bank = 3'd0; v5_bp_slot = 4'd0;
+        v5_bp_wd = 16'd0; v5_fint = 1'b0; v5_stop = 1'b0; v5_hold = 1'b0;
+    end
 end endgenerate
 
 endmodule

@@ -1,7 +1,7 @@
 // cosim.cpp: MAME's TMS5220 (oracle5220.cpp, extracted verbatim) vs ../rtl/tms5220.sv, lockstep per sample.
 // Stimulus: MAME-captured sound-Z80 traffic (W = data_w, R = status_r) with emulated time; event at time t is applied
 // before sample ceil(t * rate). Compares every sample's output, the status byte and /INT.
-//   ./obj/Vtms5220 [traffic.txt] [rate=7500] [--dump out.raw]
+//   ./obj/Vtms5220 [traffic.txt] [rate=7500] [--dump out.raw]     (obj5200/: the TMS5200 variant, same traffic)
 #include "Vtms5220.h"
 #include "verilated.h"
 #include "oracle5220.cpp"
@@ -29,7 +29,11 @@ int main(int argc, char **argv)
     long nsamp = ev.empty() ? 0 : ev.back().n + (long)(rate * 1.0);
     printf("%zu events, %ld samples (%.1f s)\n", ev.size(), nsamp, nsamp / rate);
 
+#ifdef TMS5200_RUN
+    tms5220_oracle o(true);                                    // TMS5200 (built with -GTMS5200=1)
+#else
     tms5220_oracle o;
+#endif
     r = new Vtms5220;
     r->reset = 1; r->wr = 0; r->rd = 0; r->ce_sample = 0; idle(4); r->reset = 0; idle(4);
 

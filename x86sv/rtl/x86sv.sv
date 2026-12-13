@@ -77,7 +77,13 @@ x86sv_eu #(.NEC(NEC), .NEC8080(NEC8080)) eu (
     .req_off(req_off), .req_wdata(req_wdata), .req_corr(req_corr), .rel(rel), .rdata(rdata),
     .susp(susp), .flush(flush), .flush_ip(flush_ip), .fgo(fgo), .bus_idle(bus_idle), .bus_t4(bus_t4), .susp_ok(susp_ok), .cs(cs), .if_flag(if_flag), .lock(lock_eu), .emu(emu),
     .intr(intr), .nmi(nmi), .test_n(test_n),
-    .dbg_ip(dbg_ip), .dbg_flags(dbg_flags), .dbg_r(dbg_r), .dbg_s(dbg_s)
+    .dbg_ip(dbg_ip), .dbg_flags(dbg_flags), .dbg_r(dbg_r), .dbg_s(dbg_s),
+    .v5_sec(1'b0), .v5_dec_q(8'd0), .v5_ramen(1'b0), .v5_idb(8'd0), .v5_wait(1'b0), .v5_rb(), .v5_bsw(), .v5_nb(),
+    .v5_ld_r('0), .v5_ld_s('0), .v5_xw_en(1'b0), .v5_xw_slot(4'd0), .v5_xw_lane(2'd0), .v5_xw_d(16'd0), .v5_bp_en(),
+    .v5_bp_wr(), .v5_bp_bank(), .v5_bp_slot(), .v5_bp_wd(), .v5_bp_rd(16'd0), .v5_f01(), .v5_f01_we(1'b0),
+    .v5_f01_wd(2'd0), .v5_fint(), .v5_stop(), .v5_mf(),
+    .v5_irq(1'b0), .v5_irq_bs(1'b0), .v5_ivec(8'd0), .v5_ilvl(3'd0), .v5_irq_any(1'b0), .v5_iack(),
+    .v5_dwant(1'b0), .v5_drun(1'b0), .v5_dsafe()
 `ifdef X86SV_TESTLOAD
    ,.tl_en(tl_en), .tl_r(tl_r), .tl_s(tl_s), .tl_ip(tl_ip), .tl_flags(tl_flags), .tl_md(tl_md), .tl_mdwe(tl_mdwe),
     .dbg_mdwe(dbg_mdwe)

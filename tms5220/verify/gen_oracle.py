@@ -38,7 +38,7 @@ static inline int clocks_to_attotime(int) { return 0; }
 class tms5220_oracle {
 public:
 	static constexpr unsigned FIFO_SIZE = 16;
-	tms5220_oracle() { m_coeff = &tms5220_coeff; m_true_timing = false; device_reset(); }
+	tms5220_oracle(bool tms5200 = false) { m_coeff = tms5200 ? &T0285_2501E_coeff : &tms5220_coeff; m_true_timing = false; device_reset(); }
 	// harness API: MAME data_w()/status_r() in default (!m_true_timing) mode, one process() sample
 	void write(uint8_t d) { m_write_latch = d; m_data_latched = true; data_write(m_write_latch); }
 	uint8_t status() { return status_read(true); }

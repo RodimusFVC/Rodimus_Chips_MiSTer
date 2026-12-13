@@ -1,5 +1,31 @@
 # ym3526sv — STATUS
 
+## 2026-12-11/12: TYPE 2 (YM3526 / YM3812 chosen at run time) — 🟡 sim-verified, not compiled in Quartus, not on HW
+Owner-approved 2026-12-11 for Arcade-TehkanZ80 (OPL pool 3 -> 2 instances). New input `opl2` (TYPE 2 only: 1 =
+YM3812, taken while `rst` is high, held until the next reset; the ay8910sv TYPE 4 contract). The three `OPL2` uses
+(0xE0 RAM write, `cws`, WSE write) now read `osel` = the constant `TYPE == 1` on TYPE 0 / 1 (`g_fix`, `opl2` unused),
+the latch on TYPE 2 (`g_dyn`). Also `i++` -> `i = i + 1` in the two procedural reset loops (fleet Quartus grep).
+Master `chip_pool_pkg::ym3526_i_t` + `opl2` (last field, superset). RTL md5 bcc5f810, fleet 99f91ff2, master pkg
+3b0db1d2, bench `tb_ym3526.cpp` (TB_CHIP / TB_SEL, own noise generator on `opl2`: stimulus unchanged).
+- (a) TYPE 0 / 1 unchanged: baseline before the edit (old RTL + bench, `$VLF/ym3526sv/base`) and after
+  (`build/full_results.post01.txt`): both `full_results.txt` md5 **569f589d** (= the 2026-12-03 record), byte-identical:
+  YM3526 45,459,658 samples / 25.34 G clk, YM3812 45,451,684 / 24.49 G clk, 0 mismatches, 0 holes. After the edit the
+  `opl2` pin carries the wrong value in the `rst` clks and noise outside.
+- (b) TYPE 2 (`make full` configurations 2 / 3, `build/full_results.t2.txt` md5 5ee8c4ce): `opl2` = 0 vs MAME YM3526
+  and `opl2` = 1 vs MAME YM3812, same stimulus as 0 / 1: 0 mismatches, 0 holes (494 / 500 bins incl. 4 `opl2` bins);
+  every per-run line and every coverage count identical to TYPE 0 / 1. `opl2` = 0: 719 writes setting 0x01 bit 5,
+  60,609 writes to 0xE0-0xF5, no effect (as MAME's YM3526); 73 / 102 resets, the first `rst` clk of each carries the
+  wrong value.
+- (c) `make controls` (TYPE 2 with the wrong `opl2`): obj5 (YM3812 stimulus, `opl2` 0) caught in 5 / 5 runs (sample
+  1-14,934, WSE / 0xE0 register compare); obj4 (YM3526 stimulus, `opl2` 1) caught in 3 / 5 (output mismatch at sample
+  8,704 / 50,693 / 77,756); the other 2 never set 0x01 bit 5, where a YM3812 is identical to a YM3526 (n/a, counted).
+- Run times (one process, nice 19): campaign per TYPE pair 97.6 min (baseline) / 93.9 min (TYPE 0 / 1 after) / 94.6
+  min (TYPE 2); controls 18 s; selftest + lint + 6 builds 19 s. `make full` now runs all four configurations
+  (~3.2 h at JOBS=1, ~1.6 h at 2). Lint clean TYPE 0 / 1 / 2 (+ fleet TYPE 2 vs the master pkg), selftest 61 / 61.
+  Mutants not re-run (`run_mutants.py` pattern updated to `osel`).
+- Users: TehkanZ80 (slot 0 TYPE 2, copy bcc5f810 / 99f91ff2). **Technos6502 needs sync + tie-off** (its owner):
+  `YM_IDLE` assignment pattern + `maniach_board.sv` field writes need `opl2: 1'b0` / `ym3526_0_i.opl2 = 1'b0`.
+
 Updated 2026-12-03. 🟢 YM3526 on hardware: Technos6502 maniach / maniach2 (owner 2026-12-03: "works great").
 YM3812 (TYPE 1): sim-verified, no fleet user yet. Shared FM engine (`../fmsv`, 2026-12-03): sim campaign report byte-identical to before, mutants 69 / 69; Technos6502
 build + HW good (owner 2026-12-03): 1,047 ALMs / 947 regs / 2 M10K (was 1,172 / 944 / 1), core +2.199 ns.

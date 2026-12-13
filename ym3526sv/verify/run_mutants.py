@@ -72,7 +72,7 @@ MUTANTS = [
     ("half-sine zero level",            OP, "(zl_q ? 12'h859 : s_q)", "(zl_q ? 12'h858 : s_q)"),
     ("quarter sine on bit 9",           OP, "((ws == 2'd3) && idx[8])", "((ws == 2'd3) && idx[9])"),
     ("absolute sine keeps the sign",    OP, "sg  = idx[9] && (ws == 2'd0);", "sg  = idx[9] && (ws != 2'd1) && (ws != 2'd3);"),
-    ("OPL2 waveform without WSE", T, "cws  = (OPL2 && wse) ? be0 : 2'd0;", "cws  = OPL2 ? be0 : 2'd0;"),
+    ("OPL2 waveform without WSE", T, "cws  = (osel && wse) ? be0 : 2'd0;", "cws  = osel ? be0 : 2'd0;"),
     ("YM3526 decoded as YM3812", T, "localparam bit OPL2 = (TYPE == 1);", "localparam bit OPL2 = (TYPE <= 1);", [0]),
     ("key off keeps the state",         EG, "            s = EG_RL;\n            d = 1'b0;", "            s = s;\n            d = 1'b0;"),
     ("sine mirror on bit 9",            OP, "qi  = idx[8] ? ~idx[7:0] : idx[7:0];", "qi  = idx[9] ? ~idx[7:0] : idx[7:0];"),

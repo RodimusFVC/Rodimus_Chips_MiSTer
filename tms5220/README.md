@@ -19,9 +19,9 @@ behind the real chip's /RS /WS pins for boards that drive those from a PIA or la
 
 | File | md5 | Use |
 |---|---|---|
-| `rtl/tms5220.sv` | 1f11ad8d | the chip: bus-style `wr` / `rd` strobes (MAME `data_w` / `status_r`), `ce_sample` = TMS clock / 80 |
-| `rtl/tms5220_tables.vh` | bbdf424e | `` `include``d by `tms5220.sv`; keep it in the same folder |
-| `rtl/tms5220_rsws.sv` | 06ce49c7 | pin front end: `rs_n` / `ws_n` / `d_in` / `d_out` / `ready_n` / `int_n`, MAME's /RS /WS I/O timing (READY low 16 TMS clocks on a write, ~13 us on a read), sample enable from `CLK_HZ` / `TMS_HZ`, `pause` |
+| `rtl/tms5220.sv` | a38eed4c | the chip: bus-style `wr` / `rd` strobes (MAME `data_w` / `status_r`), `ce_sample` = TMS clock / 80 |
+| `rtl/tms5220_tables.vh` | 0bd8d2f6 | `` `include``d by `tms5220.sv`; keep it in the same folder |
+| `rtl/tms5220_rsws.sv` | 2ea096b3 | pin front end: `rs_n` / `ws_n` / `d_in` / `d_out` / `ready_n` / `int_n`, MAME's /RS /WS I/O timing (READY low 16 TMS clocks on a write, ~13 us on a read), sample enable from `CLK_HZ` / `TMS_HZ`, `pause` |
 
 Pool type (master `chip_pool_pkg`): `tms5220rsws_i_t` / `tms5220rsws_o_t` for `tms5220_rsws` (`CLK_HZ`, `TMS_HZ`
 stay instance parameters). A board that uses the bus-style `tms5220` directly has no master type yet.
@@ -52,3 +52,20 @@ is Exidy's port of MAME's `rsq_w` / `wsq_w`).
 ## License
 
 BSD-3-Clause (port of MAME `tms5220.cpp`; tables from `tms5110r.hxx`). See `LICENSE`.
+
+## TMS5200 variant (2026-12-12, for BallyMidwayMCR Squawk n Talk)
+
+Parameter `TMS5200` (default 0 = TMS5220, unchanged) on `tms5220` and `tms5220_rsws`: 1 selects MAME's
+`T0285_2501E_coeff` pitch and LPC tables (MAME picks only the coefficient set by variant; `gen_tables.cpp` checks that
+energy, chirp, interpolation and the bit layout equal the TMS5220's). The tables file gains `t5200_pitch` / `t5200_k`
+(its first 333 lines regenerate unchanged). `make check` runs both: polepos2bi traffic, 209,790 samples, TMS5220 0 / 0 /
+0 and TMS5200 (oracle on `T0285_2501E_coeff`) 0 / 0 / 0 sample / status / INT mismatches; the two outputs differ
+(non-idle 71,006 vs 69,544). PolePosition / Qix / Exidy copies: same behaviour at the default, resync when convenient.
+
+## tms5220_rsws: clocks above 53.7 MHz (2026-12-12)
+
+`CLK_HZ * 80` (sample modulus) and `16 * CLK_HZ` (write READY timer) were 32-bit int / 30-bit products: at 80 MHz
+(BallyMidwayMCR) the modulus wrapped to 2,105,032,704 and the chip ran at 24.3 kHz instead of 8 kHz ("Donald Duck",
+HW). Now 64-bit constants, 36-bit accumulators. Bench (scratch, old vs new side by side, random /RS /WS traffic, 4 M
+clocks): 80 MHz 8,000.0 Hz (old 24,320); 20 M / 22.578 M / 49.152 M / 42.954545 M (Qix, Exidy, PolePosition, Atari68K):
+0 clocks where pins or audio differ.

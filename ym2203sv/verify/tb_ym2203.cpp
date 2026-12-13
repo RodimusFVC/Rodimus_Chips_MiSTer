@@ -28,7 +28,7 @@
 #include "verilated.h"
 #include "ref_api.h"
 
-#define U(n) (top->tb_top__DOT__u__DOT__##n)
+#define U(n) (top->tb_top__DOT__u__DOT__c__DOT__##n)
 
 struct Snap { int32_t out[4]; ym_ref_state s; uint64_t clk; bool rs_before; };
 

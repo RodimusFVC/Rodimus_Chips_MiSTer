@@ -2,7 +2,8 @@
 
 Yamaha **YM3526 (OPL)** and **YM3812 (OPL2)** FM synthesizer in SystemVerilog: 9 channels x 2 operators, rhythm mode
 (bass drum, snare, tom, top cymbal, high hat), AM / PM LFOs with selectable depth, CSM, timers A / B with IRQ and
-status register; on the YM3812 the four waveforms (register 0x01 WSE + 0xE0-0xF5). Own design, written from the
+status register; on the YM3812 the four waveforms (register 0x01 WSE + 0xE0-0xF5); `TYPE` 2 = either chip, chosen at
+run time (one pooled instance serves both). Own design, written from the
 behaviour of MAME's `ym3526_device` / `ym3812_device` (`src/devices/sound/ymopl.cpp`, `.h`, `ymfm_mame.h`), which run
 Aaron Giles' ymfm library (`3rdparty/ymfm/src/ymfm_opl.cpp` / `.h` `ym3526` / `ym3812`, on
 `fm_engine_base<opl_registers / opl2_registers>` in `ymfm_fm.h` / `.ipp`); BSD-3-Clause. MAME / ymfm is the
@@ -21,14 +22,14 @@ family, ...). The Y8950 (OPL + ADPCM-B, MSX-Audio) is **not done** (see "Y8950")
 | `rtl/ym3526sv.sv` | the chip: bus side, queue, timers, register decode, operator cache (rates, KSL, multiple, PM), rhythm, sequencer (no multiplier / DSP; the OPL tables generated from ymfm's source) |
 | `../fmsv/rtl/fmsv_*.sv` | the shared FM engine (2026-12-03): effective rates, key state + envelope (`HELD` 1: the cached rates feed it directly), operator output incl. the OPL2 waveforms (sine + power in one M10K ROM), YM3014 output format, tables. See `../fmsv/README.md` |
 | `rtl/ym3526sv_fleet.sv` | wrapper on the fleet pool types `chip_pool_pkg::ym3526_i_t` / `ym3526_o_t` (master, see below) |
-| `verify/pool_type_proposal.sv` | the two typedefs to add to the master `chip_pool_pkg.sv` |
+| `verify/pool_type_proposal.sv` | the two typedefs, kept equal to the master `chip_pool_pkg.sv` text |
 | `verify/mame/` | MAME's `ymopl.cpp`, `ymopl.h`, `ymfm_mame.h` and the ymfm sources (`ymfm.h`, `ymfm_opl.*`, `ymfm_fm.*`, `ymfm_adpcm.*`, `ymfm_pcm.*`, `ymfm_ssg.h`, ymfm's `LICENSE`) in MAME's tree layout, copied unchanged (byte-identical to the MAME tree, checked with `cmp`) |
 | `verify/shim/` | `emu.h` / `dirom.h` stand-ins for MAME's device, stream, timer (exact half-chip-clock schedule), IRQ callback and ROM API; `opl_access.h` (forced include: opens `private` / `protected` for reading the state, after the standard headers) |
 | `verify/ref_api.*` | the bench's only view of the reference (create / time / reset / write / read / one sample / full state / bus state) |
 | `verify/ref_selftest.cpp` | 61 checks of the reference against values worked out by hand from MAME's / ymfm's source |
 | `verify/gen_tables.py` | writes (and `--check`s) the RTL's key-scale, multiple and PM tables from ymfm's source (sine / power / increments: `../fmsv`) |
-| `verify/tb_top.sv`, `tb_ym3526.cpp` | lockstep bench (Verilator model vs MAME's device, per clk on the bus side, per sample on the synthesizer side, whole state) |
-| `verify/run_full.py`, `run_mutants.py`, `Makefile` | full campaign + coverage holes, mutants, `make selftest / lint / build / quick / full / mutants / tables` |
+| `verify/tb_top.sv`, `tb_ym3526.cpp` | lockstep bench (Verilator model vs MAME's device, per clk on the bus side, per sample on the synthesizer side, whole state). `TB_TYPE` = RTL TYPE, `TB_CHIP` = reference + stimulus chip, `TB_SEL` = `opl2` in the `rst` clks |
+| `verify/run_full.py`, `run_mutants.py`, `Makefile` | full campaign + coverage holes, mutants, `make selftest / lint / build / quick / full / controls / mutants / tables`. Bench configurations: obj0 TYPE 0 vs YM3526, obj1 TYPE 1 vs YM3812, obj2 / obj3 TYPE 2 with `opl2` 0 / 1 vs YM3526 / YM3812; controls obj4 / obj5 = TYPE 2 with the wrong `opl2` (must fail) |
 | `REPORT.md`, `STATUS.md`, `LICENSE` | numbers, resume notes, BSD-3 + upstream attribution |
 
 Build output goes to `/Work/Projects/verilator_local_files/ym3526sv/build` (Verilator 4.204). A core lists
@@ -41,6 +42,7 @@ uses the pool types) in `files.qip` with this folder's `LICENSE`.
 |---|---|---|---|
 | `clk` | in | 1 | fabric clock; everything is synchronous to it |
 | `rst` | in | 1 | power-on reset (synchronous, high): MAME's constructor + `device_start` + `device_reset` (registers, voices, envelope counter, LFOs, noise, address latch, timers, status, sample phase, bus queue) |
+| `opl2` | in | 1 | `TYPE` 2 only (ignored otherwise): 1 = YM3812, 0 = YM3526. Taken while `rst` is high, held until the next reset (see TYPE 2) |
 | `ce` | in | 1 | chip clock (phiM) enable, one pulse per chip clock (maniach: 3 MHz; OPL2 boards typically 3.58-4 MHz) |
 | `cs_n`, `we_n` | in | 1, 1 | `/CS`, `/WR`: a write happens when the strobe (`cs_n` and `we_n` both low) **ends**, with `a0` / `din` of the strobe's **last** clk (the chip latches on the rising edge). Either pin may stay low between writes |
 | `rd_n` | in | 1 | `/RD`: no effect on the YM3526 / YM3812 (MAME's reads have no side effects; `dout` is live) |
@@ -57,8 +59,23 @@ Parameters:
 
 | Parameter | Default | |
 |---|---|---|
-| `TYPE` | 0 | 0 = YM3526 (OPL), 1 = YM3812 (OPL2: register 0x01 bit 5 WSE + 0xE0-0xF5 waveform select). On TYPE 0 the waveform logic and its register RAM are constant-folded away |
+| `TYPE` | 0 | 0 = YM3526 (OPL), 1 = YM3812 (OPL2: register 0x01 bit 5 WSE + 0xE0-0xF5 waveform select), 2 = YM3526 or YM3812 chosen at run time by `opl2` (see TYPE 2). On TYPE 0 the waveform logic and its register RAM are constant-folded away; TYPE 0 / 1 ignore `opl2` (the select is the constant `TYPE == 1`, as before) |
 | `QLOG2` | 4 | bus event queue depth = 2 ** `QLOG2` entries (one entry per clk that has a data write, `/IC`, a timer A expiry and / or a sample tick) |
+
+### TYPE 2: YM3526 or YM3812 at run time
+
+For a core with one rbf for games on either chip (TehkanZ80: rygar YM3526, gemini / silkworm / backfirt / tbowl
+YM3812). `opl2` = 0 behaves exactly as TYPE 0 (register 0x01 bit 5 and 0xE0-0xF5 change nothing), `opl2` = 1 exactly
+as TYPE 1. TYPE 0 / 1 ignore `opl2` and are unchanged (the select folds to the same constant as before).
+
+- **When `opl2` may change:** it is taken while `rst` is high; the value in the last `rst` clk holds until the next
+  reset, and changes outside `rst` have no effect (a 1-bit latch). MAME fixes the device type per machine, so a type
+  change only means something at a machine start: drive `opl2` from the game select and let the pool reset (asserted
+  on every game load) take it. After such a reset the chip is in that type's reset state.
+- **Power-up without a reset** = the YM3526 (`opl2` 0). Reset once with `opl2` set before use (fleet cores hold `rst`
+  during the ROM download).
+- **`/IC` does not re-take `opl2`** (only `rst` does): `/IC` is the board's chip reset, the chip type is the machine's.
+- **Size:** one flip-flop; the waveform logic and its 32 x 2 register RAM are kept, as on TYPE 1.
 
 ### Output samples: width and scaling
 
@@ -168,8 +185,9 @@ memory bytes. The owner decides whether the Y8950 follows MAME there or the data
 
 ## Fleet pool types (in the master since 2026-12-02)
 
-`verify/pool_type_proposal.sv` (in the master `chip_pool_pkg` since 2026-12-02; `rtl/ym3526sv_fleet.sv` is linted
-against the master package itself). One pair for every TYPE:
+`verify/pool_type_proposal.sv` (in the master `chip_pool_pkg` since 2026-12-02; `opl2` added 2026-12-11 as a
+superset: last field, tie 0 where unused; `rtl/ym3526sv_fleet.sv` is linted against the master package itself). One
+pair for every TYPE:
 
 ```systemverilog
 typedef struct packed {
@@ -181,6 +199,7 @@ typedef struct packed {
     logic        a0;
     logic  [7:0] din;
     logic        ic_n;
+    logic        opl2;      // TYPE 2 chip select (1 = YM3812), taken while rst is high; ignored by TYPE 0 / 1
 } ym3526_i_t;
 
 typedef struct packed {
@@ -226,4 +245,8 @@ every channel (feedback pipe). Stimulus: music-like sequences, register chaos ov
 sweeps, rhythm sequences, timer programming (short periods, masks, resets, IRQ reset, CSM), writes landing on the clk of
 a timer expiry (-2..+2) and at every clk offset around a tick, quiet stretches past the 4097-sample prepare, bursts at
 the contract limit, `/IC` in every state and with running timers, the 16-bit output clamp; clock ratios 2-16 clk per
-`ce`, with and without jitter; both TYPEs. Results: `REPORT.md`.
+`ce`, with and without jitter; both TYPEs. TYPE 2 runs the same campaign twice (`opl2` = 0 against MAME's
+YM3526 with the YM3526 stimulus, `opl2` = 1 against the YM3812 with the YM3812 stimulus; the YM3526 stimulus writes
+0x01 with bit 5 set and 0xE0-0xF5, which must do nothing); the `opl2` pin carries the opposite value in the first
+`rst` clk of every reset and noise outside `rst` (TYPE 0 / 1: the wrong value in every `rst` clk after the first), and
+the wrong `opl2` (controls obj4 / obj5) must be caught. Results: `REPORT.md`, `STATUS.md`.

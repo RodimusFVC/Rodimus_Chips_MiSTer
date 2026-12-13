@@ -1,6 +1,10 @@
 // tb_ym3526.cpp -- lockstep bench: ym3526sv (Verilator model of tb_top, TYPE = TB_TYPE) against MAME's own
-// ym3526_device (TB_TYPE 0) / ym3812_device (TB_TYPE 1) (verify/ref_api.*, MAME's ymopl.cpp + ymfm compiled
+// ym3526_device (TB_CHIP 0) / ym3812_device (TB_CHIP 1) (verify/ref_api.*, MAME's ymopl.cpp + ymfm compiled
 // unmodified). Adapted from ym2413sv/verify/tb_ym2413.cpp (ours).
+// TB_CHIP (default TB_TYPE) picks the reference and the stimulus; TB_SEL is the value on the opl2 pin in the rst clks
+// (the first rst clk of every reset carries !TB_SEL, so only a later rst clk can set the latch); outside rst the pin
+// carries noise from its own generator (the stimulus is unchanged). TYPE 2: TB_SEL defaults to TB_CHIP (TB_SEL =
+// !TB_CHIP is the control that must fail); TYPE 0 / 1: TB_SEL defaults to !TB_CHIP (the pin must be ignored).
 //
 //   Vtb_top rand <samples> <seed> [ce_period] [jitter]   random campaign (ce_period 0 = pick per segment)
 //   Vtb_top directed <seed>                             directed sequences, then a random tail
@@ -33,7 +37,13 @@
 #ifndef TB_TYPE
 #define TB_TYPE 0
 #endif
-static const bool OPL2 = (TB_TYPE == 1);
+#ifndef TB_CHIP
+#define TB_CHIP TB_TYPE
+#endif
+#ifndef TB_SEL
+#define TB_SEL ((TB_TYPE == 2) ? TB_CHIP : !TB_CHIP)
+#endif
+static const bool OPL2 = (TB_CHIP == 1);
 
 #define U(n) (top->tb_top__DOT__u__DOT__##n)
 
@@ -84,6 +94,9 @@ public:
 
 	// pins
 	int cs_n = 1, we_n = 1, rd_n = 1, a0 = 0, din = 0, ic_n = 1, ce = 0, rst = 0;
+	// opl2 pin: own noise generator (never the stimulus rng), rst clk count of the current reset
+	uint64_t sel_lfsr = 0x2545f4914f6cdd1dull, sel_noise_clks = 0, sel_resets = 0, sel_wse_on = 0, sel_wf_writes = 0;
+	int sel_rst_clk = 0;
 	// mirror of the RTL's capture registers
 	int stb_prev = 0, ic_prev = 1, cecnt = 0, a0_h = 0, d_h = 0;
 	int64_t nce = 0;
@@ -136,7 +149,7 @@ public:
 		for (int k = 0; k < 3 + int(u(3)); k++) clock();
 		rst = 0;
 		if (ref) ym_ref_destroy(ref);
-		ref = ym_ref_create(TB_TYPE, clock_hz);
+		ref = ym_ref_create(TB_CHIP, clock_hz);
 		snaps.clear();
 		for (int c = 0; c < 9; c++) last_fb1[c] = 0;
 		have_prev = false;
@@ -154,6 +167,19 @@ public:
 	{
 		top->rst = rst; top->ce = ce; top->cs_n = cs_n; top->we_n = we_n; top->rd_n = rd_n; top->a0 = a0; top->din = din;
 		top->ic_n = ic_n;
+		if (rst)
+		{
+			sel_rst_clk++;
+			if (sel_rst_clk == 1) sel_resets++;
+			top->opl2 = (sel_rst_clk == 1) ? !(TB_SEL) : (TB_SEL);
+		}
+		else
+		{
+			sel_rst_clk = 0;
+			sel_lfsr ^= sel_lfsr << 13; sel_lfsr ^= sel_lfsr >> 7; sel_lfsr ^= sel_lfsr << 17;
+			top->opl2 = sel_lfsr & 1;
+			sel_noise_clks += sel_lfsr & 1;
+		}
 		top->clk = 0;
 		top->eval();
 		int stb_now = (!cs_n && !we_n) ? 1 : 0;
@@ -193,6 +219,8 @@ public:
 					ym_ref_bus_state b;
 					ym_ref_get_bus(ref, &b);
 					cov.wr_addr[b.address]++; cov.wr_data++;
+					if (b.address == 0x01 && (d_h & 0x20)) sel_wse_on++;
+					if (b.address >= 0xe0 && b.address <= 0xf5) sel_wf_writes++;
 					if (!pending_addr) cov.wr_dataonly++;
 					pending_addr = false;
 					writes_since_sample++;
@@ -1159,6 +1187,9 @@ public:
 		printf("COV fexp"); for (int sg = 0; sg < 2; sg++) for (int e = 1; e < 8; e++) printf(" %c%d=%" PRIu64, sg ? 'n' : 'p', e, cov.fexp[sg][e]); printf("\n");
 		printf("COV rwcheck op=%" PRIu64 " ch=%" PRIu64 " bank_used=%" PRIu64 " bank_idle=%" PRIu64 "\n", cov.rw_op, cov.rw_ch, cov.rw_bank_used, cov.rw_bank_idle);
 		printf("COV timing max_queue=%" PRIu64 " max_proc_clks=%" PRIu64 " max_a_period=%" PRIu64 " max_b_period=%" PRIu64 "\n", cov.max_q, cov.max_proc, cov.a_period_max, cov.b_period_max);
+		if (TB_TYPE == 2)   // TYPE 0 / 1 print exactly what they printed before TYPE 2 existed
+			printf("COV opl2 resets=%" PRIu64 " noise_high_clks=%" PRIu64 " wse_on_writes=%" PRIu64 " e0_f5_writes=%" PRIu64 "\n",
+			       sel_resets, sel_noise_clks, sel_wse_on, sel_wf_writes);
 	}
 };
 
@@ -1168,7 +1199,7 @@ int main(int argc, char **argv)
 	if (argc < 3) { printf("usage: %s rand <samples> <seed> [ce_period] [jitter] | directed <seed>\n", argv[0]); return 2; }
 	std::string mode = argv[1];
 	uint64_t seed = strtoull(mode == "rand" ? argv[3] : argv[2], nullptr, 0);
-	Bench b(seed * 0x9e3779b97f4a7c15ull + 12345 + TB_TYPE);
+	Bench b(seed * 0x9e3779b97f4a7c15ull + 12345 + TB_CHIP);
 	if (mode == "directed")
 	{
 		b.directed();

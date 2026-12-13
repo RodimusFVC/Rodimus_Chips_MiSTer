@@ -1,0 +1,1 @@
+obj/Vtms5220.cpp obj/Vtms5220.h obj/Vtms5220.mk obj/Vtms5220__Slow.cpp obj/Vtms5220__Syms.cpp obj/Vtms5220__Syms.h obj/Vtms5220__ver.d obj/Vtms5220_classes.mk  : /usr/local/bin/verilator_bin ../rtl/../rtl/tms5220.sv ../rtl/tms5220_tables.vh /usr/local/bin/verilator_bin 

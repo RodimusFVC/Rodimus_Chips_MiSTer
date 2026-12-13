@@ -2,7 +2,8 @@
 
 module tms5220_rsws #(
     parameter int CLK_HZ = 22578000,
-    parameter int TMS_HZ = 640000
+    parameter int TMS_HZ = 640000,
+    parameter bit TMS5200 = 1'b0         // 1 = TMS5200 tables (tms5220.sv)
 )
 (
     input  logic        clk,
@@ -17,17 +18,20 @@ module tms5220_rsws #(
     output logic signed [15:0] audio
 );
 
-localparam logic [31:0] SMP_MOD = CLK_HZ * 80;
-logic [31:0] smp_acc;
+// 64-bit products: CLK_HZ * 80 passes 2^32 above 53.7 MHz (an 80 MHz core got 24.3 kHz instead of 8 kHz, 2026-12-12)
+localparam longint      SMP_MOD_L = longint'(CLK_HZ) * 80;
+localparam logic [35:0] SMP_MOD   = SMP_MOD_L[35:0];
+localparam logic [35:0] SMP_INC   = 36'(TMS_HZ);
+logic [35:0] smp_acc;
 logic        ce_smp;
 always_ff @(posedge clk) begin
     if (reset) begin
-        smp_acc <= 32'd0; ce_smp <= 1'b0;
+        smp_acc <= 36'd0; ce_smp <= 1'b0;
     end else begin
         ce_smp <= 1'b0;
         if (!pause) begin
-            if (smp_acc + TMS_HZ >= SMP_MOD) begin smp_acc <= smp_acc + TMS_HZ - SMP_MOD; ce_smp <= 1'b1; end
-            else smp_acc <= smp_acc + TMS_HZ;
+            if (smp_acc + SMP_INC >= SMP_MOD) begin smp_acc <= smp_acc + SMP_INC - SMP_MOD; ce_smp <= 1'b1; end
+            else smp_acc <= smp_acc + SMP_INC;
         end
     end
 end
@@ -36,7 +40,7 @@ logic       c_wr, c_rd;
 logic [7:0] c_din, c_dout;
 logic       c_ready_n;
 
-tms5220 tms
+tms5220 #(.TMS5200(TMS5200)) tms
 (
     .clk(clk), .reset(reset), .ce_sample(ce_smp),
     .wr(c_wr), .din(c_din), .rd(c_rd), .dout(c_dout),
@@ -44,17 +48,16 @@ tms5220 tms
     .audio(audio), .audio_valid()
 );
 
-localparam int          W_INC_I = TMS_HZ;
-localparam int          W_THR_I = 16 * CLK_HZ;
-localparam int          R_THR_I = 13 * CLK_HZ;
-localparam logic [29:0] W_INC   = W_INC_I[29:0];
-localparam logic [29:0] W_THR   = W_THR_I[29:0];
-localparam logic [29:0] R_INC   = 30'd1000000;
-localparam logic [29:0] R_THR   = R_THR_I[29:0];
+localparam longint      W_THR_L = longint'(CLK_HZ) * 16;    // 16 * CLK_HZ passes 2^30 above 67 MHz: 64-bit, 36-bit timer
+localparam longint      R_THR_L = longint'(CLK_HZ) * 13;
+localparam logic [35:0] W_INC   = 36'(TMS_HZ);
+localparam logic [35:0] W_THR   = W_THR_L[35:0];
+localparam logic [35:0] R_INC   = 36'd1000000;
+localparam logic [35:0] R_THR   = R_THR_L[35:0];
 
 logic [1:0]  rsws;
 logic        io_ready, tmr_on, tmr_rd, rd_valid;
-logic [29:0] tmr_acc;
+logic [35:0] tmr_acc;
 logic [7:0]  rlatch;
 
 assign ready_n = ~io_ready;

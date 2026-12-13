@@ -1,0 +1,6 @@
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../verify/oracle/rtl/mb88_oracle_core.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../verify/oracle/rtl/mb88_oracle.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../rtl/mb88sv_core.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../rtl/mb88sv.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) mb88_qtop.sv]
+set_global_assignment -name SDC_FILE [file join $::quartus(qip_path) mb88_qtop.sdc]

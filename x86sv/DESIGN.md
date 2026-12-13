@@ -16,6 +16,11 @@ compile-time options. Status and numbers: `REPORT.md`.
 | `x86sv_alu` | `rtl/x86sv_alu.sv` | ADD/OR/ADC/SBB/AND/SUB/XOR/CMP/INC/DEC with flags (`+`/`-` only: carry chain) |
 | (generated) | `rtl/x86sv_all.sv` | the one drop-in file (`verify/tools/mkall.sh`) |
 | `x86sv_mcl86`, `x86sv_i8088`, `x86sv_i8086`, `x86sv_v20`, `x86sv_v30` | `rtl/x86sv_fleet.sv` | fleet wrappers on `chip_pool_pkg` bus types (section 3); needs the package |
+| `x86sv35` | `rtl/x86sv35.sv` | NEC V35 top (section 7): fX clock enable, fCLK divider (PRC.PCK), STOP mode, BCU35 + EU (`V35`) + peripherals |
+| `x86sv_biu35` | `rtl/x86sv_biu35.sv` | V35 bus: T1 T2 [TAW / TW] T3, programmable waits (WTC) + READY, refresh, internal data area (IDB), master port (DMA / macro service), INTA pair, HOLD |
+| `x86sv_v35per` | `rtl/x86sv_v35per.sv` | SFRs, register banks (16 slot RAMs, MLAB), interrupt controller, timers, time base, DMA + macro service controller, two serial channels (`x86sv_v35sio`), port control functions |
+| (generated) | `rtl/x86sv35_all.sv` | the V35 drop-in file: the shared ALU / EU source renamed `x86sv35_alu` / `x86sv35_eu` + the three V35 files |
+| `x86sv_v35` | `rtl/x86sv35_fleet.sv` | fleet wrapper on `v35_i_t` / `v35_o_t` |
 
 **Clocking.** One core clock `clk`; `ce` = one 8088 clock. Every register updates only on `ce`, so the core runs at
 any core frequency and any CPU/core ratio. No derived clocks, no latches.
@@ -117,6 +122,26 @@ step's write), `pp` / `pi` / `bx` / `ws` (0F 20-3B pointers, computed value, wai
 waits (63, ADD4S family, INS / EXT) count down `lc`; their values are registered (`bw*`) and selected by the step.
 The V20 EA (`S_EA` with `ph` / `nim`) pops displacements at the V20's clocks and has no mode-dependent clocks.
 
+## 7. NEC V35 (`x86sv35`)
+
+Spec, manual facts and every inferred point: chips repo `Claude/x86sv/v35_spec.md`; results: `REPORT.md` checkpoint 10.
+
+- **EU (`V35 = 1`)**: the V30 EU plus the V25 / V35 instructions (sequencer `g_v35`: BRKCS, TSKSW, RETRBI, MOVSPA,
+  MOVSPB, FINT, STOP, BTCLR, FPO / I/O traps, BRKN / BRKS), register banks (bank switch loads 12 registers from the
+  slot RAMs in one clock; current-bank slots are served from the EU's registers), opcode decryption at the queue pop
+  (MF), and timing by count: each instruction's Table 2-8 V35 clocks are counted from its first byte (paused while
+  the EU waits for the queue or the bus), and the next opcode waits for the count. Everything V35 is in generate
+  blocks or behind `V35`: the six other configurations are formally equivalent to checkpoint 9.
+- **Interrupts**: controller with 15 sources (groups, priorities, ISPR, ENCS bank switching, macro service flag),
+  11-clock latency from IF (selection register + 9 + output register), INTP edges (6-clock delay), NMI, INT pin with
+  INTAK pair (lowest priority).
+- **DMA / macro service**: one controller in `x86sv_v35per` stops the EU at a safe point (boundary, REP element
+  check step, HALT; handshake `v5_dwant` / `v5_dsafe` / `v5_drun`), counts its microprogram, runs bus cycles on the
+  BCU's master port and its internal clocks, writes back the service channel, and releases the EU; the EU's count
+  pauses meanwhile, so the interrupted instruction loses exactly the DMA's clocks (UM 6.6.2 / p.130 counts).
+- **Clocks**: `ce` = fX; fCLK = fX / 2 / 4 / 8 (PRC.PCK); STOP gates the core clock until an NMI edge, then the time
+  base counts half the PRC.TB interval from 0.
+
 ## 5. Test-only load path
 
 `X86SV_TESTLOAD` (define) adds ports to load registers, the queue (0-4 bytes), the prefetch pointer and the AD bus
@@ -140,6 +165,8 @@ without it).
 - Open decisions: 8080-mode clock counts (no NEC document gives them; RTL timing inferred, `REPORT.md` checkpoint 9);
   whether to fold `NEC8080` into `NEC`; the floating-AD drift tolerance in the runner; whether the
   8088 should adopt the four `BUS16` step timings the 8088 data cannot distinguish (REPORT, 8086 EU table).
+- V35: everything not in MAME (DMA, macro service, serial I/O interface mode, STOP, HOLD, BTCLR, traps) is checked
+  only against NEC's manuals by directed tests; inferred micro-timing listed in `Claude/x86sv/v35_spec.md`.
 - NEC: V30 timing is inferred (no V30 suite); several V20 timing points are inferred where the data leave a choice
   (`REPORT.md`, checkpoint 8). yosys depth V20 10 / V30 11 LUT levels against 9 for the 8088 / 8086 (Quartus run of
   the `syn/quartus` revisions pending).

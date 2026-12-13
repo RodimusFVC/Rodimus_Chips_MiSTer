@@ -1,0 +1,339 @@
+mnemonic,operand,word_transfers,v25_b_iram_on,v25_b_iram_off,v25_w_iram_on,v25_w_iram_off,v35_b_iram_on,v35_b_iram_off,v35_w_iram_on,v35_w_iram_off
+ADD,"reg, reg’",0,2,2,2,2,2,2,2,2
+ADD,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+ADD,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+ADD,"reg, imm",0,5,5,6,6,5,5,6,6
+ADD,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+ADD,"acc, imm",0,5,5,6,6,5,5,6,6
+ADD4S,"[DS1-spec:]dst-string, [Seg-spec:]src-string",0,22+(27+3•T)•m,22+(25+3•T)•m,–,–,22+(30+3•T)•m,22+(28+3•T)•m,–,–
+ADD4S,None,0,22+(27+3•T)•m,22+(25+3•T)•m,–,–,22+(30+3•T)•m,22+(28+3•T)•m,–,–
+ADDC,"reg, reg’",0,2,2,2,2,2,2,2,2
+ADDC,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+ADDC,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+ADDC,"reg, imm",0,5,5,6,6,5,5,6,6
+ADDC,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+10+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+ADDC,"acc, imm",0,5,5,6,6,5,5,6,6
+ADJ4A,None,0,9,9,–,–,9,9,–,–
+ADJ4S,None,0,9,9,–,–,9,9,–,–
+ADJBA,None,0,17,17,–,–,17,17,–,–
+ADJBS,None,0,17,17,–,–,17,17,–,–
+AND,"reg, reg’",0,2,2,2,2,2,2,2,2
+AND,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+AND,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+AND,"reg, imm",0,5,5,6,6,5,5,6,6
+AND,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+AND,"acc, imm",0,5,5,6,6,5,5,6,6
+BC,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BCWZ,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BE,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BGE,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BGT,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BH,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BL,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BLE,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BLT,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BN,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNC,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNE,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNH,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNL,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNV,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BNZ,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BP,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BPE,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BPO,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BR,near-label,0,–,–,12,12,–,–,12,12
+BR,short-label,0,–,–,12,12,–,–,12,12
+BR,regptr16,0,–,–,13,13,–,–,13,13
+BR,memptr16,1,–,–,EA+17+2•T,EA+17+2•T,–,–,EA+16+T,EA+16+T
+BR,far-label,0,–,–,15,15,–,–,15,15
+BR,memptr32,2,–,–,EA+25+4•T,EA+25+4•T,–,–,EA+23+2•T,EA+23+2•T
+BRK,3,5,–,–,55+10•T,43+10•T,–,–,50+5•T,38+5•T
+BRK,imm8(≠3),5,2,2,56+10•T,44+10•T,2,2,51+5•T,39+5•T
+BRKCS,reg16,0,–,–,15,15,–,–,15,15
+BRKV,None,5,–,–,55+10•T,43+10•T,–,–,50+5•T,38+5•T
+BTCLR,"sfr, imm3, short-label",0,29/21,29/21,–,–,29/21,29/21,–,–
+BUSLOCK,None,0,2,2,2,2,2,2,2,2
+BV,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+BZ,short-label,0,–,–,15/8,15/8,–,–,15/8,15/8
+CALL,near-proc,1,–,–,22+2•T,18+2•T,–,–,21+T,17+T
+CALL,regptr16,1,–,–,22+2•T,18+2•T,–,–,21+T,17+T
+CALL,memptr16,2,–,–,EA+26+4•T,EA+24+4•T,–,–,EA+24+2•T,EA+22+2•T
+CALL,far-proc,2,–,–,38+4•T,34+4•T,–,–,36+2•T,32+2•T
+CALL,memptr32,4,–,–,EA+36+8•T,EA+24+8•T,–,–,EA+32+4•T,EA+20+4•T
+CHKIND,"reg16, mem32 (interrupt condition satisfied)",7,–,–,EA+26+4•T,EA+26+4•T,–,–,EA+24+2•T,EA+24+2•T
+CHKIND,"reg16, mem32 (interrupt condition not satisfied)",2,–,–,EA+26+4•T,EA+26+4•T,–,–,EA+24+2•T,EA+24+2•T
+CLR1,"reg8, CL",0,8,8,–,–,8,8,–,–
+CLR1,"mem8, CL",0,EA+14+2•T,EA+12+T,–,–,EA+16+2•T,EA+13+T,–,–
+CLR1,"reg16, CL",0,–,–,8,8,–,–,8,8
+CLR1,"mem16, CL",2,–,–,EA+18+4•T,EA+14+2•T,–,–,EA+16+2•T,EA+13+T
+CLR1,"reg8, imm3",0,7,7,–,–,7,7,–,–
+CLR1,"mem8, imm3",0,EA+11+2•T,EA+9+T,–,–,EA+13+2•T,EA+10+T,–,–
+CLR1,"reg16, imm4",0,–,–,7,7,–,–,7,7
+CLR1,"mem16, imm4",3,–,–,EA+15+4•T,EA+10+2•T,–,–,EA+13+2•T,EA+9+T
+CLR1,CY,0,2,2,2,2,2,2,2,2
+CLR1,DIR,0,2,2,2,2,2,2,2,2
+CMP,"reg, reg’",0,2,2,2,2,2,2,2,2
+CMP,"mem, reg",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+CMP,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+CMP,"reg, imm",0,5,5,6,6,5,5,6,6
+CMP,"mem, imm",1,EA+7+T,EA+7+T,EA+10+2•T,EA+10+2•T,EA+8+T,EA+8+T,EA+9+T,EA+9+T
+CMP,"acc, imm",0,5,5,6,6,5,5,6,6
+CMP4S,"[DS1-spec:]dst-string, [Seg-spec:]src-string",0,22+(23+3•T)•m,22+(23+2•T)•m,–,–,22+(25+2•T)•m,22+(25+2•T)•m,–,–
+CMP4S,None,0,22+(23+3•T)•m,22+(23+2•T)•m,–,–,22+(25+2•T)•m,22+(25+2•T)•m,–,–
+CMPBK,"[Seg-spec:]src-block, [DS1-spec:]dst-block (REP, n repeats)",2×rep,16+(21+2•T)•n,16+(21+2•T)•n,16+(25+4•T)•n,16+(25+4•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n
+CMPBK,"[Seg-spec:]src-block, [DS1-spec:]dst-block (single)",2,23+2•T,19+2•T,27+4•T,21+4•T,25+2•T,21+2•T,25+2•T,19+2•T
+CMPBKB,None (REP),2×rep,16+(21+2•T)•n,16+(21+2•T)•n,16+(25+4•T)•n,16+(25+4•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n
+CMPBKB,None (single),2,23+2•T,19+2•T,27+4•T,21+4•T,25+2•T,21+2•T,25+2•T,19+2•T
+CMPBKW,None (REP),2×rep,16+(21+2•T)•n,16+(21+2•T)•n,16+(25+4•T)•n,16+(25+4•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n,16+(23+2•T)•n
+CMPBKW,None (single),2,23+2•T,19+2•T,27+4•T,21+4•T,25+2•T,21+2•T,25+2•T,19+2•T
+CMPM,[DS1-spec:]dst-block (REP),1×rep,16+(15+T)•n,16+(15+T)•n,16+(17+2•T)•n,16+(17+2•T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n
+CMPM,[DS1-spec:]dst-block (single),1,17+T,17+T,19+2•T,19+2•T,18+T,18+T,19+2•T,19+2•T
+CMPMB,None (REP),1×rep,16+(15+T)•n,16+(15+T)•n,16+(17+2•T)•n,16+(17+2•T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n
+CMPMB,None (single),1,17+T,17+T,19+2•T,19+2•T,18+T,18+T,19+2•T,19+2•T
+CMPMW,None (REP),1×rep,16+(15+T)•n,16+(15+T)•n,16+(17+2•T)•n,16+(17+2•T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n,16+(16+T)•n
+CMPMW,None (single),1,17+T,17+T,19+2•T,19+2•T,18+T,18+T,19+2•T,19+2•T
+CVTBD,None,0,19,19,–,–,19,19,–,–
+CVTBW,None,0,3,3,–,–,3,3,–,–
+CVTDB,None,0,20,20,–,–,20,20,–,–
+CVTWL,None,0,–,–,8,8,–,–,8,8
+DBNZ,short-label,0,–,–,17/8,17/8,–,–,17/8,17/8
+DBNZE,short-label,0,–,–,17/8,17/8,–,–,17/8,17/8
+DBNZNE,short-label,0,–,–,17/8,17/8,–,–,17/8,17/8
+DEC,reg8,0,5,5,–,–,5,5,–,–
+DEC,mem,2,EA+11+2•T,EA+9+2•T,EA+15+4•T,EA+11+4•T,EA+13+2•T,EA+11+2•T,EA+13+2•T,EA+9+2•T
+DEC,reg16,0,–,–,2,2,–,–,2,2
+DI,None,0,4,4,4,4,4,4,4,4
+DISPOSE,None,1,–,–,12+2•T,12+2•T,–,–,11+T,11+T
+DIV,reg8,0,45–56,45–56,–,–,45–56,45–56,–,–
+DIV,mem8,0,EA+48+T to EA+58+T,EA+48+T to EA+58+T,–,–,EA+49+T to EA+59+T,EA+49+T to EA+59+T,–,–
+DIV,mem16,1,–,–,EA+58+2•T to EA+68+2•T,EA+58+2•T to EA+68+2•T,–,–,EA+57+T to EA+67+T,EA+57+T to EA+67+T
+DIVU,reg8,0,31,31,–,–,31,31,–,–
+DIVU,mem8,0,EA+33+T,EA+33+T,–,–,EA+34+T,EA+34+T,–,–
+DIVU,reg16,0,–,–,39,39,–,–,39,39
+DIVU,mem16,1,–,–,EA+43+2•T,EA+43+2•T,–,–,EA+43+2•T,EA+43+2•T
+DS0:,None,0,2,2,2,2,2,2,2,2
+DS1:,None,0,2,2,2,2,2,2,2,2
+EI,None,0,12,12,12,12,12,12,12,12
+EXT,"reg8, reg8’",1 or 2,41–121 (bit length; one value for all columns),41–121,41–121,41–121,41–121,41–121,41–121,41–121
+EXT,"reg8, imm4",1 or 2,42–122 (bit length; one value for all columns),42–122,42–122,42–122,42–122,42–122,42–122,42–122
+FINT,None,0,2,2,2,2,2,2,2,2
+FPO1,fp-op,5,–,–,60+10•T,48+10•T,–,–,55+5•T,43+5•T
+FPO1,"fp-op, mem",5,–,–,60+10•T,48+10•T,–,–,55+5•T,43+5•T
+FPO2,fp-op,5,–,–,60+10•T,48+10•T,–,–,55+5•T,43+5•T
+FPO2,"fp-op, mem",5,–,–,60+10•T,48+10•T,–,–,55+5•T,43+5•T
+HALT,None,0,–,–,–,–,–,–,–,–
+IN,"acc, imm8",1,14+T,14+T,16+2•T,16+2•T,15+T,15+T,15+T,15+T
+IN,"acc, DW",1,13+T,13+T,15+2•T,15+2•T,14+T,14+T,14+T,14+T
+INC,reg8,0,5,5,–,–,5,5,–,–
+INC,mem,2,EA+11+2•T,EA+9+2•T,EA+15+4•T,EA+11+4•T,EA+13+2•T,EA+11+2•T,EA+13+2•T,EA+9+2•T
+INC,reg16,0,–,–,2,2,–,–,2,2
+INM,"[DS1-spec:]dst-block, DW (REP)",2×rep,18+(13+2•T)•n,18+(11+2•T)•n,18+(15+4•T)•n,18+(11+4•T)•n,18+(15+2•T)•n,18+(13+2•T)•n,18+(13+2•T)•n,18+(9+2•T)•n
+INM,"[DS1-spec:]dst-block, DW (single)",2,19+2•T,17+2•T,21+4•T,17+4•T,21+2•T,19+2•T,19+2•T,15+2•T
+INS,"reg8, reg8’",2 or 4,63–155 (bit length; one value for all columns),63–155,63–155,63–155,63–155,63–155,63–155,63–155
+INS,"reg8, imm4 (as printed: one span over the V25 columns; V35 byte columns blank)",2 or 4,64–156,64–156,64–156,64–156,–,–,64–156,64–156
+LDEA,"reg16, mem16",0,–,–,EA+2,EA+2,–,–,EA+2,EA+2
+LDM,[Seg-spec:]src-block (REP),1×rep,16+(10+T)•n,16+(10+T)•n,16+(12+2•T)•n,16+(12+2•T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n
+LDM,[Seg-spec:]src-block (single),1,12+T,12+T,14+2•T,14+2•T,13+T,13+T,13+T,13+T
+LDMB,None (REP),1×rep,16+(10+T)•n,16+(10+T)•n,16+(12+2•T)•n,16+(12+2•T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n
+LDMB,None (single),1,12+T,12+T,14+2•T,14+2•T,13+T,13+T,13+T,13+T
+LDMW,None (REP),1×rep,16+(10+T)•n,16+(10+T)•n,16+(12+2•T)•n,16+(12+2•T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n,16+(11+T)•n
+LDMW,None (single),1,12+T,12+T,14+2•T,14+2•T,13+T,13+T,13+T,13+T
+MOV,"reg, reg’",0,2,2,2,2,2,2,2,2
+MOV,"mem, reg",1,EA+4+T,EA+2,EA+6+2•T,EA+2,EA+5+T,EA+2,EA+5+T,EA+2
+MOV,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+MOV,"mem, imm",1,EA+5+T,EA+5+T,EA+5+2•T,EA+5+2•T,EA+6+T,EA+6+T,EA+6+T,EA+6+T
+MOV,"reg, imm",0,5,5,6,6,5,5,6,6
+MOV,"acc, dmem",1,9+T,9+T,11+2•T,11+2•T,10+T,10+T,10+T,10+T
+MOV,"dmem, acc",1,7+T,5,9+2•T,5,8+T,5,8+T,5
+MOV,"sreg, reg16",0,–,–,4,4,–,–,4,4
+MOV,"sreg, mem16",1,–,–,EA+10+2•T,EA+10+2•T,–,–,EA+9+T,EA+9+T
+MOV,"reg16, sreg",0,–,–,3,3,–,–,3,3
+MOV,"mem16, sreg",1,–,–,EA+7+2•T,EA+3,–,–,EA+6+T,EA+3
+MOV,"DS0, reg16, mem32",2,–,–,EA+19+4•T,EA+19+4•T,–,–,EA+17+2•T,EA+17+2•T
+MOV,"DS1, reg16, mem32",2,–,–,EA+19+4•T,EA+19+4•T,–,–,EA+17+2•T,EA+17+2•T
+MOV,"AH, PSW",0,2,2,–,–,2,2,–,–
+MOV,"PSW, AH",0,3,3,–,–,3,3,–,–
+MOVBK,"[DS1-spec:]dst-block, [Seg-spec:]src-block (REP)",2×rep,16+(16+2•T)•n,16+(12+T)•n,16+(20+4•T)•n,16+(12+2•T)•n,16+(18+2•T)•n,16+(13+T)•n,16+(18+2•T)•n,16+(10+T)•n
+MOVBK,"[DS1-spec:]dst-block, [Seg-spec:]src-block (single)",2,20+2•T,16+T,24+4•T,20+2•T,22+2•T,17+T,22+2•T,19+T
+MOVBKB,None (REP),2×rep,16+(16+2•T)•n,16+(12+T)•n,16+(20+4•T)•n,16+(12+2•T)•n,16+(18+2•T)•n,16+(13+T)•n,16+(18+2•T)•n,16+(10+T)•n
+MOVBKB,None (single),2,20+2•T,16+T,24+4•T,20+2•T,22+2•T,17+T,22+2•T,19+T
+MOVBKW,None (REP),2×rep,16+(16+2•T)•n,16+(12+T)•n,16+(20+4•T)•n,16+(12+2•T)•n,16+(18+2•T)•n,16+(13+T)•n,16+(18+2•T)•n,16+(10+T)•n
+MOVBKW,None (single),2,20+2•T,16+T,24+4•T,20+2•T,22+2•T,17+T,22+2•T,19+T
+MOVSPA,None,0,–,–,16,16,–,–,16,16
+MOVSPB,reg16,0,–,–,11,11,–,–,11,11
+MUL,reg8,0,31–40,31–40,–,–,31–40,31–40,–,–
+MUL,mem8,0,EA+33+T to EA+42+T,EA+33+T to EA+42+T,–,–,EA+34+T to EA+43+T,EA+34+T to EA+43+T,–,–
+MUL,reg16,0,–,–,39–48,39–48,–,–,39–48,39–48
+MUL,mem16,1,–,–,EA+43+2•T to EA+52+2•T,EA+43+2•T to EA+52+2•T,–,–,EA+42+T to EA+51+T,EA+42+T to EA+51+T
+MUL,"reg16, imm8",0,–,–,39–49,39–49,–,–,39–49,39–49
+MUL,"reg16, imm16",0,–,–,40–50,40–50,–,–,40–50,40–50
+MUL,"reg16, reg16’, imm8",0,–,–,39–49,39–49,–,–,39–49,39–49
+MUL,"reg16, mem16, imm8",1,–,–,EA+43+2•T to EA+53+2•T,EA+43+2•T to EA+53+2•T,–,–,EA+42+T to EA+52+T,EA+42+T to EA+52+T
+MUL,"reg16, reg16’, imm16",0,–,–,40–50,40–50,–,–,40–50,40–50
+MUL,"reg16, mem16, imm16",1,–,–,EA+44+2•T to EA+54+2•T,EA+44+2•T to EA+54+2•T,–,–,EA+43+T to EA+53+T,EA+43+T to EA+53+T
+MULU,reg8,0,24,24,–,–,24,24,–,–
+MULU,mem8,1,EA+26+T,EA+26+T,–,–,EA+27+T,EA+27+T,–,–
+MULU,reg16,0,–,–,32,32,–,–,32,32
+MULU,mem16,1,–,–,EA+34+2•T,EA+34+2•T,–,–,EA+33+T,EA+33+T
+NEG,reg,0,5,5,5,5,5,5,5,5
+NEG,mem,2,EA+11+2•T,EA+9+T,EA+15+4•T,EA+11+2•T,EA+13+2•T,EA+10+T,EA+13+2•T,EA+10+T
+NOP,None,0,4,4,4,4,4,4,4,4
+NOT,reg,0,5,5,5,5,5,5,5,5
+NOT,mem,2,EA+11+2•T,EA+9+T,EA+15+4•T,EA+11+2•T,EA+10+2•T,EA+10+T,EA+13+2•T,EA+10+T
+NOT1,"reg8, CL",0,7,7,–,–,7,7,–,–
+NOT1,"mem8, CL",0,EA+13+2•T,EA+11+2•T,–,–,EA+15+2•T,EA+12+T,–,–
+NOT1,"reg16, CL",0,–,–,7,7,–,–,7,7
+NOT1,"mem16, CL",2,–,–,EA+17+4•T,EA+13+2•T,–,–,EA+15+2•T,EA+12+T
+NOT1,"reg8, imm3",0,6,6,–,–,6,6,–,–
+NOT1,"mem8, imm3",0,EA+10+2•T,EA+8+T,–,–,EA+12+2•T,EA+9+T,–,–
+NOT1,"reg16, imm4",0,–,–,6,6,–,–,6,6
+NOT1,"mem16, imm4",2,–,–,EA+14+4•T,EA+10+2•T,–,–,EA+12+2•T,EA+9+T
+NOT1,209 CY,0,2,2,2,2,2,2,2,2
+OR,"reg, reg’",0,2,2,2,2,2,2,2,2
+OR,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+OR,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+OR,"reg, imm",0,5,5,6,6,5,5,6,6
+OR,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+12•T,EA+8+2•T
+OR,"acc, imm",0,5,5,6,6,5,5,6,6
+OUT,"imm8, acc",1,10+T,10+T,10+2•T,10+2•T,11+T,11+T,9+T,9+T
+OUT,"DW, acc",1,9+T,9+T,9+2•T,9+2•T,9+T,9+T,9+2•T,9+2•T
+OUTM,"DW, [Seg-spec]src-block (REP)",2×rep,18+(13+2•T)•n,18+(11+2•T)•n,18+(15+4•T)•n,18+(11+4•T)•n,18+(15+2•T)•n,18+(13+2•T)•n,18+(13+2•T)•n,18+(9+2•T)•n
+OUTM,"DW, [Seg-spec]src-block (single)",2,19+2•T,17+2•T,21+4•T,17+4•T,21+2•T,19+2•T,19+2•T,15+2•T
+POLL,None,0,–,–,–,–,–,–,–,–
+POP,mem16,2,–,–,EA+16+4•T,EA+12+2•T,–,–,EA+14+2•T,EA+11+T
+POP,reg16,1,–,–,12+2•T,12+2•T,–,–,11+T,11+T
+POP,sreg,1,–,–,13+2•T,13+2•T,–,–,12+T,12+T
+POP,PSW,1,–,–,14+2•T,14+2•T,–,–,13+T,13+T
+POP,R,7,–,–,82+16•T,58,–,–,74+8•T,58
+PREPARE,"imm16, imm8 (imm8 = 0)",0,27+2•T (one value for all V25 columns),27+2•T,27+2•T,27+2•T,26+T,26+T,26+T,26+T
+PREPARE,"imm16, imm8 (imm8 = 1)",1+2,39+4•T,39+4•T,39+4•T,39+4•T,37+2•T,37+2•T,37+2•T,37+2•T
+PREPARE,"imm16, imm8 (imm8 = n > 1)",(imm8–1),46+19•(n–1)+4•T,46+19•(n–1)+4•T,46+19•(n–1)+4•T,46+19•(n–1)+4•T,44+19•(n–1)+2•T,44+19•(n–1)+2•T,44+19•(n–1)+2•T,44+19•(n–1)+2•T
+PS:,None,0,2,2,2,2,2,2,2,2
+PUSH,mem16,2,–,–,EA+18+4•T,EA+14+4•T,–,–,EA+16+2•T,EA+12+2•T
+PUSH,reg16,1,–,–,10+2•T,6,–,–,13+T,9+T
+PUSH,sreg,1,–,–,11+2•T,7,–,–,10+T,7
+PUSH,PSW,1,–,–,10+2•T,6,–,–,9+T,6
+PUSH,R,8,–,–,82+16•T,50,–,–,74+8•T,50
+PUSH,imm8,1,–,–,13+2•T,9,–,–,12+T,9
+PUSH,imm16,1,–,–,14+2•T,10,–,–,13+T,10
+REP,None,0,2,2,2,2,2,2,2,2
+REPC,None,0,2,2,2,2,2,2,2,2
+REPE,None,0,2,2,2,2,2,2,2,2
+REPNC,None,0,2,2,2,2,2,2,2,2
+REPNE,None,0,2,2,2,2,2,2,2,2
+REPNZ,None,0,2,2,2,2,2,2,2,2
+REPZ,None,0,2,2,2,2,2,2,2,2
+RET,None (in-segment call),1,–,–,20+2•T,20+2•T,–,–,19+T,19+T
+RET,pop-value (in-segment call),1,–,–,20+2•T,20+2•T,–,–,19+T,19+T
+RET,None (out-segment call),2,–,–,29+4•T,29+4•T,–,–,27+2•T,27+2•T
+RET,pop-value (out-segment call),2,–,–,30+4•T,30+4•T,–,–,28+2•T,28+2•T
+RETI,None,3,–,–,45+6•T,37+2•T,–,–,42+3•T,36+T
+RETRBI,None,0,–,–,12,12,–,–,12,12
+ROL,"reg, 1",0,8,8,8,8,8,8,8,8
+ROL,"mem, 1",2,EA+14+2•T,EA+12+T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+ROL,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+ROL,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+ROL,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+ROL,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+ROL4,reg8,0,17,17,–,–,17,17,–,–
+ROL4,mem8,0,EA+18+2•T,EA+16+2•T,–,–,EA+20+2•T,EA+18+2•T,–,–
+ROLC,"reg, 1 (mnemonic cell empty in the manual, p.211; rows follow ROL4)",0,8,8,8,8,8,8,8,8
+ROLC,"mem, 1 (mnemonic cell empty in the manual, p.211; rows follow ROL4)",2,EA+14+2•T,EA+12+T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+ROLC,"reg, CL (mnemonic cell empty in the manual, p.211; rows follow ROL4)",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+ROLC,"mem, CL (mnemonic cell empty in the manual, p.211; rows follow ROL4)",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+ROLC,"reg, imm8 (mnemonic cell empty in the manual, p.211; rows follow ROL4)",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+ROLC,"mem, imm8 (mnemonic cell empty in the manual, p.211; rows follow ROL4)",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+ROR,"reg, 1",0,8,8,8,8,8,8,8,8
+ROR,"mem, 1",2,EA+14+2•T,EA+12+T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+ROR,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+ROR,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+ROR,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+ROR,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+ROR4,reg8,0,21,21,–,–,21,21,–,–
+ROR4,mem8,0,EA+24+2•T,EA+22+2•T,–,–,EA+26+2•T,EA+24+2•T,–,–
+RORC,"reg, 1",0,8,8,8,8,8,8,8,8
+RORC,"mem, 1",2,EA+14+2•T,EA+12+2•T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+RORC,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+RORC,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+RORC,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+RORC,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+SET1,"reg8, CL",0,7,7,–,–,7,7,–,–
+SET1,"mem8, CL",0,EA+13+2•T,EA+11+T,–,–,EA+15+2•T,EA+12+T,–,–
+SET1,"reg16, CL",0,–,–,7,7,–,–,7,7
+SET1,"mem16, CL",2,–,–,EA+17+4•T,EA+13+2•T,–,–,EA+15+2•T,EA+12+T
+SET1,"reg8, imm3",0,6,6,–,–,6,6,–,–
+SET1,"mem8, imm3",0,EA+10+2•T,EA+8+T,–,–,EA+12+2•T,EA+9+T,–,–
+SET1,"reg16, imm4",0,–,–,6,6,–,–,6,6
+SET1,"mem16, imm4",2,–,–,EA+14+4•T,EA+10+2•T,–,–,EA+12+2•T,EA+9+T
+SET1,CY,0,2,2,2,2,2,2,2,2
+SET1,DIR,0,2,2,2,2,2,2,2,2
+SHL,"reg, 1",0,8,8,8,8,8,8,8,8
+SHL,"mem, 1",2,EA+14+2•T,EA+12+2•T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+SHL,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+SHL,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+SHL,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+SHL,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+SHR,"reg, 1",0,8,8,8,8,8,8,8,8
+SHR,"mem, 1",2,EA+14+2•T,EA+12+T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+SHR,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+SHR,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+2•T+2•n
+SHR,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+SHR,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+SHRA,"reg, 1",0,8,8,8,8,8,8,8,8
+SHRA,"mem, 1",2,EA+14+2•T,EA+12+T,EA+18+4•T,EA+14+2•T,EA+16+2•T,EA+13+T,EA+16+2•T,EA+13+T
+SHRA,"reg, CL",0,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n,11+2•n
+SHRA,"mem, CL",2,EA+17+2•T+2•n,EA+15+T+2•n,EA+21+4•T+2•n,EA+17+2•T+2•n,EA+19+2•T+2•n,EA+16+T+2•n,EA+19+2•T+2•n,EA+16+T+2•n
+SHRA,"reg, imm8",0,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n,9+2•n
+SHRA,"mem, imm8",2,EA+13+2•T+2•n,EA+11+T+2•n,EA+17+4•T+2•n,EA+13+2•T+2•n,EA+15+2•T+2•n,EA+12+T+2•n,EA+15+2•T+2•n,EA+12+T+2•n
+SS:,None,0,2,2,2,2,2,2,2,2
+STM,[DS1-spec:]dst-block (REP),1×rep,16+(8+T)•n,16+(6+T)•n,16+(10+2•T)•n,16+(6+2•T)•n,16+(9+T)•n,16+(7+T)•n,16+(9+T)•n,16+(5+T)•n
+STM,[DS1-spec:]dst-block (single),1,12+T,10,14+2•T,10,13+T,10,13+T,10
+STMB,None (REP),1×rep,16+(8+T)•n,16+(6+T)•n,16+(10+2•T)•n,16+(6+2•T)•n,16+(9+T)•n,16+(7+T)•n,16+(9+T)•n,16+(5+T)•n
+STMB,None (single),1,12+T,10,14+2•T,10,13+T,10,13+T,10
+STMW,None (REP),1×rep,16+(8+T)•n,16+(6+T)•n,16+(10+2•T)•n,16+(6+2•T)•n,16+(9+T)•n,16+(7+T)•n,16+(9+T)•n,16+(5+T)•n
+STMW,None (single),1,12+T,10,14+2•T,10,13+T,10,13+T,10
+STOP,None,0,–,–,–,–,–,–,–,–
+SUB,"reg, reg’",0,2,2,2,2,2,2,2,2
+SUB,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+SUB,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+SUB,"reg, imm",0,5,5,6,6,5,5,6,6
+SUB,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+SUB,"acc, imm",0,5,5,6,6,5,5,6,6
+SUB4S,"[DS1-spec:]dst-string, [Seg-spec:]src-string",0,22+(27+3•T)•m,22+(25+3•T)•m,–,–,22+(30+3•T)•m,22+(28+3•T)•m,–,–
+SUB4S,None,0,22+(27+3•T)•m,22+(25+3•T)•m,–,–,22+(30+3•T)•m,22+(28+3•T)•m,–,–
+SUBC,"reg, reg’",0,2,2,2,2,2,2,2,2
+SUBC,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+SUBC,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+SUBC,"reg, imm",0,5,5,6,6,5,5,6,6
+SUBC,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+SUBC,"acc, imm",0,5,5,6,6,5,5,6,6
+TEST,"reg, reg’",0,4,4,4,4,4,4,4,4
+TEST,"mem, reg",1,EA+8+T,EA+8+T,EA+10+2•T,EA+10+2•T,EA+12+T,EA+12+T,EA+11+2•T,EA+11+2•T
+TEST,"reg, mem",1,EA+8+T,EA+8+T,EA+10+2•T,EA+10+2•T,EA+12+T,EA+12+T,EA+11+2•T,EA+11+2•T
+TEST,"reg, imm",0,7,7,8,8,7,7,8,8
+TEST,"mem, imm",1,EA+11+T,EA+11+T,EA+11+2•T,EA+11+2•T,EA+9+T,EA+9+T,EA+10+T,EA+10+T
+TEST,"acc, imm",0,5,5,6,6,5,5,6,6
+TEST1,"reg8, CL",0,7,7,–,–,7,7,–,–
+TEST1,"mem8, CL",0,EA+11+T,EA+11+T,–,–,EA+12+T,EA+12+T,–,–
+TEST1,"reg16, CL",0,–,–,7,7,–,–,7,7
+TEST1,"mem16, CL",1,–,–,EA+13+2•T,EA+13+2•T,–,–,EA+12+T,EA+12+T
+TEST1,"reg8, imm3",0,6,6,–,–,6,6,–,–
+TEST1,"reg16, imm4",0,–,–,6,6,–,–,6,6
+TEST1,"mem16, imm4",1,–,–,EA+10+2•T,EA+10+2•T,–,–,EA+9+T,EA+9+T
+TEST1,"mem8, imm3",0,EA+8+T,EA+8+T,–,–,EA+9+T,EA+9+T,–,–
+TRANS,src-table,1,10+T,10+T,–,–,11+T,11+T,–,–
+TRANS,None,1,10+T,10+T,–,–,11+T,11+T,–,–
+TRANSB,None,1,10+T,10+T,–,–,11+T,11+T,–,–
+TSKSW,reg16,0,–,–,20,20,–,–,20,20
+XCH,"reg, reg’",0,3,3,3,3,3,3,3,3
+XCH,"mem, reg",2,EA+10+2•T,EA+8+2•T,EA+14+4•T,EA+10+4•T,EA+12+2•T,EA+9+T,EA+12+2•T,EA+9+T
+XCH,"reg, mem",2,EA+10+2•T,EA+8+2•T,EA+14+4•T,EA+10+4•T,EA+12+2•T,EA+9+T,EA+12+2•T,EA+9+T
+XCH,"AW, reg16",0,–,–,4,4,–,–,4,4
+XCH,"reg16, AW",0,–,–,4,4,–,–,4,4
+XOR,"reg, reg’",0,2,2,2,2,2,2,2,2
+XOR,"mem, reg",2,EA+8+2•T,EA+6+T,EA+12+4•T,EA+8+2•T,EA+10+2•T,EA+7+T,EA+10+2•T,EA+7+T
+XOR,"reg, mem",1,EA+6+T,EA+6+T,EA+8+2•T,EA+8+2•T,EA+7+T,EA+7+T,EA+7+T,EA+7+T
+XOR,"reg, imm",0,5,5,6,6,5,5,6,6
+XOR,"mem, imm",2,EA+9+2•T,EA+7+2•T,EA+14+4•T,EA+10+4•T,EA+11+2•T,EA+9+2•T,EA+12+2•T,EA+8+2•T
+XOR,"acc, imm",0,5,5,6,6,5,5,6,6

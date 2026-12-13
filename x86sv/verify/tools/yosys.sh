@@ -13,7 +13,7 @@ v20e) TOP=x86sv; CP="chparam -set NEC 1 -set NEC8080 1 x86sv;" ;;
 v30e) TOP=x86sv16; CP="chparam -set NEC 1 -set NEC8080 1 x86sv16;" ;;
 *) echo "unknown config $2"; exit 1 ;;
 esac
-RTL=${X86SV_RTL:-$(dirname "$(realpath "$0")")/../../rtl/x86sv_all.sv}
+RTL=${X86SV_RTL:-$(dirname "$(realpath "$0")")/../gen/x86sv_all.sv}
 ulimit -v 8000000
 yosys -q -l "$OUT/yosys.log" -p "read_verilog -sv $RTL; $CP synth_intel_alm -family cyclonev -top $TOP; \
     tee -q -o $OUT/stat.txt stat; write_json $OUT/net.json; delete t:MISTRAL_FF; tee -q -o $OUT/ltp.txt ltp; \

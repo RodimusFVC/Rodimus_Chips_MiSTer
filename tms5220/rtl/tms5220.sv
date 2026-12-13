@@ -6,9 +6,13 @@
 //  One ce_sample = one sample (TMS clock / 80): bit-serial frame parse, one shared multiplier for the
 //  20 lattice products; CPU accesses wait for the sequencer so they land between samples.
 //  No VSM: Speak / Read Byte read all ones (as MAME with no VSM attached).
+//  TMS5200 = 1: the TMS5200 (TMC0285 / CD2501E): MAME's T0285_2501E pitch and LPC tables, everything else as the
+//  TMS5220 (MAME selects only the coefficient set by variant).
 //============================================================================
 
-module tms5220
+module tms5220 #(
+    parameter bit TMS5200 = 1'b0
+)
 (
     input  wire        clk,
     input  wire        reset,
@@ -276,9 +280,9 @@ module tms5220
                                         if (IP == 3'd0) pitch_zero = 1'b0;
                                         cur_e = interp(cur_e, {6'd0, t5220_energy(new_e_idx)}, inhibit && IP != 3'd0, t5220_interp(IP), zpar);
                                     end
-                                    4'd1: cur_p = interp(cur_p, {6'd0, t5220_pitch(new_p_idx)}, inhibit && IP != 3'd0, t5220_interp(IP), zpar);
+                                    4'd1: cur_p = interp(cur_p, {6'd0, TMS5200 ? t5200_pitch(new_p_idx) : t5220_pitch(new_p_idx)}, inhibit && IP != 3'd0, t5220_interp(IP), zpar);
                                     4'd2, 4'd3, 4'd4, 4'd5, 4'd6, 4'd7, 4'd8, 4'd9, 4'd10, 4'd11: begin
-                                        ktgt = t5220_k(PC - 4'd2, new_k_idx[PC-2]);
+                                        ktgt = TMS5200 ? t5200_k(PC - 4'd2, new_k_idx[PC-2]) : t5220_k(PC - 4'd2, new_k_idx[PC-2]);
                                         ktgt16 = ktgt;                       // sign-extends (both signed)
                                         cur_k[PC-2] = interp(cur_k[PC-2], ktgt16, inhibit && IP != 3'd0, t5220_interp(IP), (PC < 4'd6) ? zpar : uv_zpar);
                                     end

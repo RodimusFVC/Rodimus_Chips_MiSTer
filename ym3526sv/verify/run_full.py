@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-# run_full.py <out dir> <jobs> [scale] -- full lockstep campaign for both TYPEs (<out>/obj0/Vtb_top = YM3526,
-# <out>/obj1/Vtb_top = YM3812): directed runs + random runs over several clock ratios, in parallel. Sums the bench's
-# RESULT / COV lines per TYPE, lists coverage holes, writes <out>/full_results.txt. Exit 0 = every run passed with
-# 0 mismatches and no hole. (Adapted from ym2413sv/verify/run_full.py, ours.)
+# run_full.py <out dir> <jobs> [scale] [objs] -- full lockstep campaign per bench configuration (<out>/obj<n>/Vtb_top:
+# 0 = TYPE 0 vs YM3526, 1 = TYPE 1 vs YM3812, 2 = TYPE 2 opl2 = 0 vs YM3526, 3 = TYPE 2 opl2 = 1 vs YM3812; objs =
+# comma list, default 0,1,2,3): directed runs + random runs over several clock ratios, in parallel. Sums the bench's
+# RESULT / COV lines per configuration, lists coverage holes, writes <out>/full_results.txt. Exit 0 = every run passed
+# with 0 mismatches and no hole. Configurations 2 / 3 run the same stimulus as 0 / 1 (the bench seeds and stimulus
+# follow the reference chip). (Adapted from ym2413sv/verify/run_full.py, ours.)
 import re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 out, jobs = sys.argv[1], int(sys.argv[2])
 scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0
+OBJS = [int(x) for x in sys.argv[4].split(",")] if len(sys.argv) > 4 else [0, 1, 2, 3]
+NAMES = {0: "YM3526", 1: "YM3812", 2: "T2sel0_YM3526", 3: "T2sel1_YM3812"}
 M = 1000000
 RUNS = []
-for t in (0, 1):
+for t in OBJS:
     exe = "%s/obj%d/Vtb_top" % (out, t)
     R = [["directed", str(s)] for s in range(1, 5)]
     R += [["rand", str(int(4 * M * scale)), str(1000 + k)] for k in range(8)]             # clock ratio picked per segment
@@ -33,7 +37,9 @@ def need_bins(t):
                                     "RL>AT", "RL>DC", "RL>SU", "RL>RL")]
     for st in ("AT", "DC", "SU", "RL"):
         need += ["rate_%s.%d" % (st, r) for r in [0] + list(range(4, 64))]
-    need += ["ws.m0", "ws.c0"] + (["ws.%s%d" % (o, k) for o in "mc" for k in (1, 2, 3)] if t == 1 else [])
+    need += ["ws.m0", "ws.c0"] + (["ws.%s%d" % (o, k) for o in "mc" for k in (1, 2, 3)] if t % 2 == 1 else [])
+    if t >= 2:
+        need += ["opl2." + k for k in ("resets", "noise_high_clks", "wse_on_writes", "e0_f5_writes")]
     need += ["alg.0", "alg.1"] + ["fb.%d" % k for k in range(8)]
     for g in ("am", "pm", "egt", "ksr"):
         need += ["%s.%s" % (g, k) for k in ("m0", "m1", "c0", "c1")]
@@ -60,8 +66,8 @@ def need_bins(t):
 lines = []
 summary = []
 allok = True
-for t in (0, 1):
-    name = ("YM3526", "YM3812")[t]
+for t in OBJS:
+    name = NAMES[t]
     tot = {"samples": 0, "clks": 0, "mismatches": 0}
     cov, mx, rng = {}, {}, {}
     failed = 0

@@ -1,3 +1,5 @@
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../rtl/x86sv_all.sv]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) x86sv_qtop.sv]
 set_global_assignment -name SDC_FILE [file join $::quartus(qip_path) x86sv_qtop.sdc]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../../rtl/x86sv35_all.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) x86sv_qtop35.sv]

@@ -5,6 +5,7 @@ module tb_top #(
 ) (
     input  logic               clk,
     input  logic               rst,
+    input  logic               opl2,
     input  logic               ce,
     input  logic               cs_n,
     input  logic               we_n,
@@ -20,7 +21,7 @@ module tb_top #(
 );
 
 ym3526sv #(.TYPE(TYPE), .QLOG2(QLOG2)) u (
-    .clk(clk), .rst(rst), .ce(ce), .cs_n(cs_n), .we_n(we_n), .rd_n(rd_n), .a0(a0), .din(din), .dout(dout),
+    .clk(clk), .rst(rst), .opl2(opl2), .ce(ce), .cs_n(cs_n), .we_n(we_n), .rd_n(rd_n), .a0(a0), .din(din), .dout(dout),
     .irq_n(irq_n), .ic_n(ic_n), .snd(snd), .sample_ce(sample_ce), .ovf(ovf)
 );
 

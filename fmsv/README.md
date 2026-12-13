@@ -33,6 +33,7 @@ cache state through the envelope state).
 | `ym3526sv` (OPL / OPL2) | 3 × `fmsv_rate`, `fmsv_eg` (HELD 1), `fmsv_op`, `fmsv_fp` | `noise` = 0; `egclk` = 1 |
 | `ym2203sv` (OPN) | 4 × `fmsv_rate`, `fmsv_eg` (HELD 0, SSG-EG), `fmsv_op` (`inv`), `fmsv_fp` | `ws`, `am`, `noise` = 0; `egclk` every third sample |
 | `ym2413sv` (OPLL) | 3 × `fmsv_rate`, `fmsv_eg` (HELD 1, DEPRESS 1), `fmsv_op` (`ws` = half sine) | no `fmsv_fp` (own output scaling); `egclk` = 1; OPLL states 0-4 mapped to `dp` + 2-bit state |
+| `ym2608sv` (OPNA) | through `ym2203sv_core` with `OPNA = 1`: as ym2203sv, + `am` (LFO AM) | `fmsv_fp` unused (OPNA output has no roundtrip_fp); added 2026-12-12, fmsv unchanged |
 
 Every chip ties the features it does not have (`inv`, `ssg`, `dp` = 0; `ws` = 0; `noise` = 0): those terms fold away,
 so each chip synthesizes only its own logic.
