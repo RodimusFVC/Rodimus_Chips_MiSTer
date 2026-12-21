@@ -46,7 +46,7 @@ changes.
 |---|---|
 | `rtl/okim6295.sv` | 0dea7441 |
 
-Written 2026-11-23 (new; our own chip, not jotego's jt6295).
+Written 2026-11-23 (new; our own chip).
 
 ## Verification
 

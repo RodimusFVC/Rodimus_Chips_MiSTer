@@ -2,7 +2,9 @@
 //  Copyright (C) 2026 Rodimus
 //  SPDX-License-Identifier: BSD-3-Clause
 
-module rp2a03_apu
+module rp2a03_apu #(
+    parameter logic FC_IRQ_EARLY = 1'b0 // 1: frame IRQ flag one CPU clock earlier (passes cpu_interrupts_v2 3-5); 0 = v1
+)
 (
     input  logic        clk,
     input  logic        reset,
@@ -21,7 +23,10 @@ module rp2a03_apu
     input  logic  [7:0] dmc_data,
 
     output logic [15:0] aux_a,
-    output logic [15:0] aux_b
+    output logic [15:0] aux_b,
+
+    // DMC_DMA_DOC support (wrapper): one strobe on the $4015 write that starts a sample with an empty buffer (a "load" DMA follows)
+    output logic        dmc_load_start
 );
 
 wire reg_wr = ce && !rw && addr[15:5] == 11'h200;
@@ -83,6 +88,7 @@ always_ff @(posedge clk) begin
             fc_z1 <= 1'b0;
             if (pla3 && !fc_mask) fc_irq <= 1'b1;
         end
+        if (FC_IRQ_EARLY && ce && !aclk && pla3 && !fc_mask && !fc_z1) fc_irq <= 1'b1;
         if (reg_wr && ra == 5'h17) begin
             fc_mode <= din[7]; fc_mask <= din[6]; fc_z1 <= 1'b1;
             if (din[6]) fc_irq <= 1'b0;
@@ -251,6 +257,7 @@ logic        dm_full, dm_silent;
 logic  [2:0] dm_bits;
 
 assign dmc_req  = !dm_full && dm_left != 12'd0;
+assign dmc_load_start = reg_wr && ra == 5'h15 && din[4] && dm_left == 12'd0 && !dm_full;
 assign dmc_addr = {1'b1, dm_addr};
 
 always_ff @(posedge clk) begin

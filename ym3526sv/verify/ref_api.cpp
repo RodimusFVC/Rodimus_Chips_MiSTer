@@ -230,3 +230,67 @@ void ym_ref_get_bus(ym_ref *r, ym_ref_bus_state *b)
 	else if (r->type == 1) get_bus(r->d1->m_chip, r->gen, b);
 	else get_bus(r->d2->m_chip, r->gen, b);
 }
+
+// ---------------------------------------------------------------- Y8950 (type 2) only
+void ym_ref_get_ab(ym_ref *r, ym_ref_ab_state *a)
+{
+	auto &chip = r->d2->m_chip;
+	auto &ch = *chip.m_adpcm_b.m_channel;
+	a->status = ch.m_status;
+	a->buffer = ch.m_buffer;
+	a->nibbles = ch.m_nibbles;
+	a->position = ch.m_position;
+	a->curaddress = ch.m_curaddress;
+	a->accumulator = ch.m_accumulator;
+	a->output = ch.m_output;
+	a->prev_output = ch.m_prev_output;
+	a->step = ch.m_adpcm_step;
+	for (int i = 0; i < 0x11; i++)
+		a->regs[i] = chip.m_adpcm_b.m_regs.m_regdata[i];
+	a->io_ddr = chip.m_io_ddr;
+	a->fm_status = chip.m_fm.m_status;
+}
+
+static bool g_peeking = false;
+bool ym_ref_peeking() { return g_peeking; }
+
+uint8_t ym_ref_read_y(ym_ref *r, int offset, int mamemap)
+{
+	if ((offset & 1) == 0 || mamemap)
+		return r->gen->read(offset);
+	auto &chip = r->d2->update_streams();
+	if (chip.m_address == 0x0f)
+		return uint8_t(chip.m_adpcm_b.read(0x08));
+	if (chip.m_address == 0x09)
+		return 0xff;
+	return chip.read_data();
+}
+
+uint8_t ym_ref_peek_y(ym_ref *r, int offset, int mamemap)
+{
+	auto &chip = r->d2->m_chip;
+	auto &ch = *chip.m_adpcm_b.m_channel;
+	auto &fm = chip.m_fm;
+	ym_generic_device *g = r->gen;
+	// save
+	uint32_t c_status = ch.m_status, c_buffer = ch.m_buffer, c_nibbles = ch.m_nibbles, c_position = ch.m_position;
+	uint32_t c_cur = ch.m_curaddress;
+	int32_t c_acc = ch.m_accumulator, c_out = ch.m_output, c_prev = ch.m_prev_output, c_step = ch.m_adpcm_step;
+	uint8_t regs[0x11];
+	for (int i = 0; i < 0x11; i++) regs[i] = chip.m_adpcm_b.m_regs.m_regdata[i];
+	uint8_t f_status = fm.m_status, f_irq = fm.m_irq_state;
+	int irq_line = g->m_update_irq.m_state;
+	uint64_t irq_calls = g->m_update_irq.m_calls;
+	g_peeking = true;
+	uint8_t v = ym_ref_read_y(r, offset, mamemap);
+	g_peeking = false;
+	// restore
+	ch.m_status = c_status; ch.m_buffer = c_buffer; ch.m_nibbles = c_nibbles; ch.m_position = c_position;
+	ch.m_curaddress = c_cur;
+	ch.m_accumulator = c_acc; ch.m_output = c_out; ch.m_prev_output = c_prev; ch.m_adpcm_step = c_step;
+	for (int i = 0; i < 0x11; i++) chip.m_adpcm_b.m_regs.m_regdata[i] = regs[i];
+	fm.m_status = f_status; fm.m_irq_state = f_irq;
+	g->m_update_irq.m_state = irq_line;
+	g->m_update_irq.m_calls = irq_calls;
+	return v;
+}

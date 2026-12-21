@@ -54,7 +54,7 @@ a mechanism, and P1 is only the input read (`mov p1,#FF` / `mov a,p1`), which ha
 |---|---|
 | DTACK wait states per region (4 settings) | Still hangs at the same frame. No 68000 speed avoids the overlap, because the copy spans 0.8-3.3 ms |
 | 2 ms 68000 hold (BR low after every P1 write, i.e. MAME's freeze moved into the board) | **Worked** (sim, then shipped as an interim fix). But nothing on the board is known to drive BR that way: the trigger was invented |
-| Look for a long bus hold in other sources | jotego's s16b mapper (read to understand, no code taken) takes the bus per transfer only (~7 clocks), with no Golden Axe special case. Charles MacDonald's `s16b.txt` real-board notes have nothing on a hold either. Per-transfer bus steals cost the 68000 microseconds, so they can't close a millisecond-long race |
+| Look for a long bus hold in other sources | Charles MacDonald's `s16b.txt` real-board notes have nothing on a hold either. Per-transfer bus steals cost the 68000 microseconds, so they can't close a millisecond-long race |
 
 **Lesson:** the hold produced the right picture, but for the wrong reason. Two mechanisms that both fix the symptom are
 not the same mechanism.

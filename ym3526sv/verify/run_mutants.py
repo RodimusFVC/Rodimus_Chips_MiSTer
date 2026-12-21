@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # run_mutants.py <chip dir> <build dir> [jobs] [--check] -- single-point bugs in rtl/ym3526sv.sv and the shared engine
 # (../fmsv/rtl/fmsv_*.sv); each must be caught by the lockstep bench (a mismatch, or the bench stopping on a queue overflow / missing sample). The unmodified RTL is run
-# as a control (both TYPEs) and must pass. Each mutant gets its own copy of the RTL and its own Verilator build, for
+# as a control (TYPE 0 / 1 / 3) and must pass. TYPE 3 mutants (Y8950) run against the Y8950 bench (TB_CHIP 2). Each mutant gets its own copy of the RTL and its own Verilator build, for
 # the TYPE(s) listed with it (1 = YM3812 by default: it has everything the YM3526 has, plus the waveforms).
 # (Adapted from ym2413sv/verify/run_mutants.py, ours.)
 import os, subprocess, sys, shutil
@@ -90,7 +90,7 @@ MUTANTS = [
     ("IRQ reset drops low bits", T, "n_r04 = d_h[7] ? (n_r04 | 8'h80) : d_h;", "n_r04 = d_h;"),
     ("flag A reset from bit 5", T, "                if (d_h[6])\n", "                if (d_h[5])\n"),
     ("status constant bits 0x04", T, "{irq, st_a, st_b, 5'b00110}", "{irq, st_a, st_b, 5'b00100}"),
-    ("A0 = 1 reads status", T, "assign dout  = a0 ? 8'hff :", "assign dout  = 1'b0 ? 8'hff :"),
+    ("A0 = 1 reads status", T, "assign dout = a0 ? 8'hff :", "assign dout = 1'b0 ? 8'hff :"),
     ("/IC leaves timer A running", T, "        n_ra  = 1'b0;\n        n_rb  = 1'b0;\n    end", "        n_rb  = 1'b0;\n    end"),
     ("sample count not counted", T, "tclk <= tclk + 4'd1;", "tclk <= tclk;"),
     ("CSM from note select bit", T, "csm_aw = qhead[19] ? 1'b0 : r08[1];", "csm_aw = qhead[19] ? 1'b0 : r08[0];"),
@@ -100,6 +100,59 @@ MUTANTS = [
     ("write at strobe start", T, "assign ev_wr = stb_q & ~stb;", "assign ev_wr = ~stb_q & stb;"),
     ("sample every 71 ce", T, "assign ev_tk = ce & (cecnt == 7'd71);", "assign ev_tk = ce & (cecnt == 7'd70);"),
     ("/IC keeps register BD", T, "                        rbd <= 8'd0;\n", ""),
+    # Y8950 (TYPE 3, 2026-12-13): ADPCM-B decode / output
+    ("Y8950 delta / 4", T, "ddel  = dprod[18:3];", "ddel  = dprod[17:2];", [3]),
+    ("Y8950 delta without + 1", T, "dodd  = {dnib[2:0], 1'b1};", "dodd  = {dnib[2:0], 1'b0};", [3]),
+    ("Y8950 sign from nibble bit 2", T, "(dnib[3] ? -$signed", "(dnib[2] ? -$signed", [3]),
+    ("Y8950 accumulator wraps high", T, "dacc = 16'sd32767;", "dacc = dsum[15:0];", [3]),
+    ("Y8950 step scale 1.6 = 1.5", T, "3'd5:    ab_scale = 8'd102;", "3'd5:    ab_scale = 8'd96;", [3]),
+    ("Y8950 step max 24575", T, "STEP_MAX = 15'd24576;", "STEP_MAX = 15'd24575;", [3]),
+    ("Y8950 step min not clamped", T, "dstep = STEP_MIN;", "dstep = dsp6[14:0];", [3]),
+    ("Y8950 interpolation at half", T, "$signed({1'b0, pos});", "$signed({1'b0, 16'h8000});", [3]),
+    ("Y8950 level >> 10", T, "fq[fw] <= m2[23:11];", "fq[fw] <= m2[22:10];", [3]),
+    ("Y8950 ADPCM not mixed", T, "assign acc20 = {{2{acc[17]}}, acc} + {{7{ab_out[12]}}, ab_out};", "assign acc20 = {{2{acc[17]}}, acc};", [3]),
+    ("Y8950 idle tick keeps position", T, "        t_pos   = 16'd0;", "        t_pos   = w_pos;", [3]),
+    # ADPCM-B sequencing / addresses
+    ("Y8950 end without repeat keeps playing", T, "if (!w_rep)\n                        t_iplay = 1'b0;", "if (w_rep)\n                        t_iplay = 1'b0;", [3]),
+    ("Y8950 end chops 2 nibbles", T, "t_nib = (t_nib > 3'd3) ? (t_nib - 3'd3) : 3'd0;", "t_nib = (t_nib > 3'd2) ? (t_nib - 3'd2) : 3'd0;", [3]),
+    ("Y8950 repeat without re-latch", T, "                            t_cur = latv;", "                            t_cur = t_cur;", [3]),
+    ("Y8950 limit wrap ignored", T, "else if (lo && (un == 22'h00ffff))", "else if (1'b0)", [3]),
+    ("Y8950 ROM unit 16 bytes", T, "ssh  = sh5 ? {3'd0, w_sta, 5'd0}", "ssh  = sh5 ? {4'd0, w_sta, 4'd0}", [3]),
+    ("Y8950 64K bit ignored", T, "sh5  = w_r1[0] | w_r1[1];", "sh5  = w_r1[0];", [3]),
+    ("Y8950 latch ignores MEMDATA", T, "latv = w_ext ? ssh : 24'd0;", "latv = ssh;", [3]),
+    ("Y8950 first read pads one byte", T, "                if (h_nib < 3'd4) begin\n                    h_buf = ab_app", "                if (1'b0) begin\n                    h_buf = ab_app", [3]),
+    ("Y8950 drain ends with nibbles left", T, "            if (h_nib == 3'd0) begin                               // drained", "            if (1'b1) begin                               // drained", [3]),
+    ("Y8950 drain-repeat byte position 24", T, "                        h_rsh  = 6'd16;", "                        h_rsh  = 6'd24;", [3]),
+    ("Y8950 read byte position off by 4", T, "h_rsh  = {1'b0, 5'd24 - {h_nib, 2'b00}};", "h_rsh  = {1'b0, 5'd20 - {h_nib, 2'b00}};", [3]),
+    ("Y8950 end-chop position + 8", T, "t_rsh = {1'b0, t_sh5b} + 6'd12;", "t_rsh = {1'b0, t_sh5b} + 6'd8;", [3]),
+    ("Y8950 record writes at the start", T, "h_wa   = h_cin[20:0];", "h_wa   = latv[20:0];", [3]),
+    ("Y8950 suppressed write buffer", T, "h_buf = {8'd0, wd, 16'd0};", "h_buf = {16'd0, wd, 8'd0};", [3]),
+    ("Y8950 memory byte not to CPU data", T, "        if (rpc)\n            a_cpd = mem_rd;", "        if (1'b0)\n            a_cpd = mem_rd;", [3]),
+    # ADPCM-B control / status
+    ("Y8950 CPU byte keeps BRDY", T, "                        w_brdy = 1'b0;", "                        w_brdy = w_brdy;", [3]),
+    ("Y8950 CPU byte ignores BRDY", T, "if (!w_brdy) begin\n                        t_buf = ab_app", "if (1'b1) begin\n                        t_buf = ab_app", [3]),
+    ("Y8950 START keeps the buffer", T, "                        w_buf   = 32'd0;", "                        w_buf   = a_buf;", [3]),
+    ("Y8950 reset flag always sets EOS", T, "if (a_iplay)\n                        w_eos = 1'b1;", "if (1'b1)\n                        w_eos = 1'b1;", [3]),
+    ("Y8950 EOS cleared by 04 bit 3", T, "8'h04: if (wd[4]) w_eos = 1'b0;", "8'h04: if (wd[3]) w_eos = 1'b0;", [3]),
+    ("Y8950 /IC keeps start address", T, "a_r1 = 2'd0; a_sta = 16'd0;", "a_r1 = 2'd0; a_sta = a_sta;", [3]),
+    ("Y8950 status EOS not masked", T, "(IRQ_DS ? ab_feos : ab_eos) & ~r04[4];", "(IRQ_DS ? ab_feos : ab_eos);", [3]),
+    ("Y8950 BRDY mask from bit 4", T, "(IRQ_DS ? ab_fbrdy : ab_brdy) & ~r04[3];", "(IRQ_DS ? ab_fbrdy : ab_brdy) & ~r04[4];", [3]),
+    # Y8950 IRQ SOURCES (owner 2026-12-13: datasheet, OPL-style flags)
+    ("Y8950 IRQ ignores the ADPCM flags", T, "assign irq    = st_a | st_b | (IRQ_DS & (s_eos | s_brdy));", "assign irq    = st_a | st_b;", [3]),
+    ("Y8950 IRQ RST keeps the EOS flag", T, "if (wd[7] || wd[4])", "if (wd[4])", [3]),
+    ("Y8950 mask write keeps the BUF RDY flag", T, "if (wd[7] || wd[3])", "if (wd[7])", [3]),
+    ("Y8950 masked EOS rise does not set", T, "    else if (!a_eos && x_eos)\n        w_fe = 1'b1;", "    else if (!a_eos && x_eos && !msk_eos)\n        w_fe = 1'b1;", [3]),
+    ("Y8950 status read keeps masked EOS", T, "        w_fe = w_fe & ~msk_eos;", "        w_fe = w_fe;", [3]),
+    ("Y8950 BUF RDY flag kept when BRDY clears", T, "    if (x_brdy && !n_brdy)\n        n_fb = 1'b0;", "    if (1'b0)\n        n_fb = 1'b0;", [3]),
+    ("Y8950 power-on BUF RDY flag 0", T, "fe <= 1'b0; fb <= 1'b1;", "fe <= 1'b0; fb <= 1'b0;", [3]),
+    ("Y8950 EOS flag read-cleared by mask bit 3", T, ".msk_eos(n_r04[4])", ".msk_eos(n_r04[3])", [3]),
+    ("Y8950 status read keeps masked A", T, "        n_fa = n_fa & ~n_r04[6];", "        n_fa = n_fa;", [3]),
+    # bus / ports / read map
+    ("Y8950 ADPCM writes reach the FM engine", T, "assign ev_dwf = ev_dw & (~Y8950 | fm_a);", "assign ev_dwf = ev_dw;", [3]),
+    ("Y8950 read at strobe start", T, "assign ev_rd  = stbr_q & ~stbr;", "assign ev_rd  = ~stbr_q & stbr;", [3]),
+    ("Y8950 read map 09 (MAME)", T, "8'h0f:   rdat = (!exe && !rec && ext) ? rtop : 8'h00;", "8'h09:   rdat = (!exe && !rec && ext) ? rtop : 8'h00;", [3]),
+    ("Y8950 1A reads 0xFF", T, "8'h1a:   rdat = 8'h00;", "8'h1a:   rdat = 8'hff;", [3]),
+    ("Y8950 I/O out ignores direction", T, "n_iout = wd[3:0] & ddr;", "n_iout = wd[3:0];", [3]),
 ]
 
 def run(cmd, cwd=None, timeout=None):
@@ -167,7 +220,7 @@ if bad:
 if check_only:
     print("run_mutants: %d mutants, every pattern occurs once" % len(work))
     sys.exit(0)
-work.insert(0, (0, "control (unmodified)", dict(SRC), [0, 1]))
+work.insert(0, (0, "control (unmodified)", dict(SRC), [0, 1, 3]))
 only = os.environ.get("YM_MUT_ONLY")
 if only:
     keep = set(int(x) for x in only.split(","))
@@ -181,7 +234,7 @@ ok = True
 for (idx, _, _, _), (name, status, info) in zip(work, results):
     if idx == 0:
         good = (status == "SURVIVED")
-        lines.append("control: %s" % ("passes (both TYPEs)" if good else "FAILS " + status + " " + info))
+        lines.append("control: %s" % ("passes (TYPE 0 / 1 / 3)" if good else "FAILS " + status + " " + info))
         ok &= good
     else:
         lines.append("m%02d %-34s %s  %s" % (idx, name, status, info))

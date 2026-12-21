@@ -16,8 +16,7 @@
 |---|---|
 | `rtl/namco_cus30.sv` | d32c5c20 |
 
-Own design 2026-12-02 (MAME port; replaces jotego jtcus30, whose noise differs from the reference: one shared LFSR
-stepped per sample instead of a per-voice generator clocked by the voice frequency).
+Own design 2026-12-02 (MAME port; noise = a per-voice generator clocked by the voice frequency, as the reference).
 
 ## Interface
 

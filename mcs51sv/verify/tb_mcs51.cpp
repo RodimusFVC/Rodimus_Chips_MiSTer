@@ -358,7 +358,7 @@ struct Bench {
 static void expect(bool c, const char *msg) { if (!c) { printf("DIRECTED CHECK FAILED: %s\n", msg); exit(1); } }
 
 static void directed(Bench &B) {
-    // ---- 1. @Ri write above 0x7F (the Oregano / jt8051 bug): a start-up RAM clear must not touch SP / ports / IE ----
+    // ---- 1. @Ri write above 0x7F (a known bug in other 8051 cores): a start-up RAM clear must not touch SP / ports / IE ----
     {
         B.fill_rom_random(0); memset(B.rom, 0, 0x100);
         B.load(0, {0x75,0x81,0x40,                    // mov sp,#40h

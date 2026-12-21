@@ -1,5 +1,4 @@
-// pool_type_proposal.sv -- the typedefs added to RodimusCoresMaster_MiSTer/rtl/chip_pool_pkg.sv (2026-12-02; jt51_i_t /
-// _o_t retired then). Kept as the record of the exact text; rtl/ym2151sv_fleet.sv is linted against the master itself.
+// pool_type_proposal.sv -- the typedefs added to RodimusCoresMaster_MiSTer/rtl/chip_pool_pkg.sv (2026-12-02). Kept as the record of the exact text; rtl/ym2151sv_fleet.sv is linted against the master itself.
 
 // YM2151 OPM / YM2164 OPP FM (rtl/rodimus/ym2151sv, ours). rst is on the bus (first field, synchronous, high =
 // power-on reset). ce = chip clock (phiM) enable: one sample per 64 ce (3.58 / 4 MHz boards). cs_n / we_n / rd_n / a0 /

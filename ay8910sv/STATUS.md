@@ -7,7 +7,7 @@ PASS). Lockstep 236,918,641 steps x 12 configurations, 0 mismatches; mutants 45 
 re-copies them** (no core was touched). TYPE 4 not yet in Quartus / on hardware.
 
 Before (2026-11-30): **In the fleet: 20 cores, 19 hardware-confirmed** (LaserdiscGames pending). Master pool types
-added, jt49-era AY types removed from the master. Fleet list: `README.md` "Fleet copies".
+added, the older AY types removed from the master. Fleet list: `README.md` "Fleet copies".
 
 ## Done 2026-12-02 (TYPE 4)
 - `rtl/ay8910sv.sv` 3674208c: `TYPE` 4 + input `ym` (latched while `rst`; ym 0 = TYPE 0, ym 1 = TYPE 3; `VOL_TAB` /
@@ -29,13 +29,12 @@ added, jt49-era AY types removed from the master. Fleet list: `README.md` "Fleet
 - Mutants (`make mutants`): **31 / 31** caught, control passes.
 - Lint clean (Verilator 4.204 `-Wall`: RTL, 8 bench configurations, wrapper vs scratch master package); `fwdref.py`
   prints nothing; fleet `q17_check.py` 0 findings.
-- jt49 information runs (`make jt49cmp`, `make jt49cmp_new`): differences tabled in `README.md`.
-- README (ports, timing contract, outputs in MAME terms, migration table, level changes), LICENSE.
+- README (ports, timing contract, outputs in MAME terms, levels), LICENSE.
 - REPORT.md: not written here (the agent harness refuses report files from a sub-agent); its full text was handed back
   to the caller with the final answer. The verification summary is in `README.md` ("Verify").
 
 ## Done in the fleet (2026-11-30)
-- Master `chip_pool_pkg.sv`: `ay8910_i_t` / `ay8910_o_t` added; `ay_*`, `ayr_*`, `ayio_*`, `aysel_*`, `jt49_*` removed and
+- Master `chip_pool_pkg.sv`: `ay8910_i_t` / `ay8910_o_t` added; the older AY types removed and
   the package synced to every synced core.
 - Quartus 17: compiled in 19 cores and played on hardware (owner): Phoenix (pilot), Kangaroo, Arabian, Irem1, TaitoSJ,
   CrazyClimber, Pacman, BluePrint, Kyugo, Vastar, ChampionBaseball, Centipede, SegaVICDual, SpaceInvaders, Nintendo,
@@ -50,23 +49,11 @@ added, jt49-era AY types removed from the master. Fleet list: `README.md` "Fleet
    -Wall lint), harmless for TYPE 0-3. Then Technos6502 wires `ym` from its game select; Quartus / HW test of TYPE 4.
 0b. TYPE 4 takes no `VOL_TAB` / `ENV_TAB` (refused at elaboration): a board needing non-default flags under TYPE 4
    needs a second table pair (owner decision).
-1. LaserdiscGames: hardware test (beep levels kept at the jt49 full scale; DL2's beep now shares the pooled AY).
+1. LaserdiscGames: hardware test (beep levels kept at their previous full scale; DL2's beep now shares the pooled AY).
 2. `TAB3D` (`MIX3D` = 1) has not been used by any core yet: area of the 17,442-bit parameter ROM unmeasured.
 3. Galaxian Scorpion's third AY: silent in sim before and after, unverified by ear.
-4. Last jotego jt49 file in the fleet: `jt49_dcrm2` (DC blocker, not part of the AY) is still compiled in CrazyClimber
-   (cclimber / swimmer / tangramq / yamato `_snd.sv`), Centipede and Galaxian, so their `rtl/sound/jt49/` stays. Fix =
-   our own shared DC-blocker module (base: Phoenix's inline one-pole blocker, `phx_board.sv:630`) in the master or chips
-   repo, then swap per core with a before/after WAV measure (different filter, output moves slightly). Deferred by the
-   user 2026-11-30; its own small fleet task.
+4. Shared DC blocker: done 2026-12-13 (chips-repo `dc_block`, in CrazyClimber / Centipede; Galaxian has its own).
 
 ## Resume
 `cd verify; make selftest lint build quick` then `make full` (2 min with 20 processes; `JOBS=1`: about 25 min) /
 `make mutants` (`JOBS=1 VJ=1`: about 40 min, 46 builds).
-Bench options: `tb_ay rand <steps> <seed> [cmin cmax [dense]]`, `tb_ay directed <seed>`; `AY_FAILFAST=1` stops at
-the first mismatch; `AY_TRACE=lo,hi` prints DUT 0 per clk. Tables for a board: `gen_tables.py params ...`.
-
-## Notes
-- Bus timing contract: an access happens on the clk edge where its code ends; a read code must be held >= 2 clk.
-- Never hand-edit `verify/ay8910_ref.h`, `verify/tb_top.sv`, `verify/tb_cfg.h` or the GENERATED block of the RTL
-  (all generated); never overwrite `verify/mame/*`.
-- Build output: `/Work/Projects/verilator_local_files/ay8910sv/` (never inside the chip folder).

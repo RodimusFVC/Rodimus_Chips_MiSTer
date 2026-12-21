@@ -1,5 +1,47 @@
 # ym3526sv — STATUS
 
+## 2026-12-13: TYPE 3 = Y8950 — 🟡 sim-verified, not compiled in Quartus, not on HW
+For Arcade-SNKZ80 (snk.cpp victroad, bermudat / worldwar, psychos, gwar, chopper1, tdfever, fsoccer; core not touched).
+`ym3526sv_adpcmb` (end of `rtl/ym3526sv.sv`: ADPCM-B per ymfm `adpcm_b_channel`, req / ack memory port, I/O + keyboard
+ports) + TYPE 3 glue (read strobe, status-read side effect, FM-queue gating of ADPCM / port writes, status layout, ADPCM
+output into the sample). New ports on every TYPE (inputs `tri0`, outputs 0 on TYPE 0 / 1 / 2). RTL md5 07adb033, fleet
+c69aa94d, bench `tb_ym3526.cpp` 477cfa55, `pool_type_proposal.sv` feb251e6. Pre-change copy: `$VLF/ym3526sv/base_pre_y8950/`.
+- **The one deliberate deviation:** data-port read map = datasheet (0F = ADPCM memory via ymfm `read(8)`, 09 = 0xFF;
+  MAME reads ADPCM at 09). One marked block ("DATA-PORT READ MAP"); bench `ym_ref_read_y(mamemap 0)`; control obj7.
+- Reference: `ref_api` + `ym_ref_get_ab` / `ym_ref_read_y` / `ym_ref_peek_y`; `ref_selftest` **91 / 91** (30 new Y8950).
+- Y8950 campaign (`make full6 JOBS=1`, 86.9 min): 19 / 19 runs, **45,571,070 samples / 24.51 G clk, 0 mismatches**,
+  563 bins, **0 holes**, invariants 0 (`$OUT/full_results.y8950.txt` md5 03e46f1b). Worst sample computation 111 clk,
+  queue peak 13. Memory latency 0..48 clk exercised (lat0 / 1 / 2-8 / 9-48 bins), ADPCM memory events >= 112 clk apart.
+- Controls `make controls6`: obj7 (MAME's read map) 5 / 5 caught, obj8 (TYPE 3 vs YM3526) 5 / 5 caught. `make
+  controls` (TYPE 2, unchanged): obj5 5 / 5, obj4 3 / 5 + 2 n/a (as before).
+- Mutants (`run_mutants.py` JOBS=1, 877 s): **109 / 109 caught** (69 existing + 40 Y8950), control passes TYPE 0 / 1 / 3
+  (`$OUT/mutants_results.y8950.txt` md5 79f7eb61).
+- **TYPE 0 / 1 / 2 byte-identical** (final RTL + bench, JOBS=1): TYPE 0 / 1 `full_results.txt` md5 **569f589d** (92.9 min,
+  `$OUT/full_results.post_y8950_01.txt`), TYPE 2 md5 **5ee8c4ce** (94.4 min, `$OUT/full_results.post_y8950_t2.txt`) = the
+  2026-12-12 records. Earlier check: whole stdout of 4 runs each, old vs new build: identical for TYPE 0, 1, 2 (opl2 0 / 1).
+- Lint clean TYPE 0-3 (+ QLOG2 3, tb_top 1 / 2 / 3, fleet 0-3 vs scratch pkg = master + proposal); fwdref silent;
+  q17_check 0; `gen_tables.py --check` OK. MAME copies in `verify/mame/` still byte-identical to `Projects/Mame_Source`.
+- Resources (not compiled): no new RAM; ~200 flops of ADPCM-B state; 4 multiplies on TYPE 3 only (4 x 15, 15 x 8,
+  17 x 17, 16 x 9: up to 4 DSP blocks). Longest new path: the one-clk ADPCM-B step (decode + address advance); split
+  the decode into a second clk if Quartus misses timing.
+- Open: Quartus compile; HW (incl. the /IRQ check below). Pool types DONE (master md5 37554936, fleet lints against it).
+- **Later the same day: IRQ SOURCES (deliberate deviation 2, STOP item 2)** — RTL 1ee6011c, bench 34b58dcc (baseline before it:
+  `$VLF/ym3526sv/base_pre_irq/`, RTL 07adb033 / bench 477cfa55, the sources of all numbers above). EOS / BUF RDY
+  follow the OPL timer-flag rules (STOP item 2); INT / /IRQ = any unmasked flag; `IRQ_DS` fallback. Choices kept:
+  "set" = the ADPCM-B condition's 0 -> 1 rise, "its own clear" = its 1 -> 0; `/IC` = power-on flags.
+  Done (light runs): lint clean TYPE 0-3 + fleet vs master; q17 / fwdref silent; selftest 91 / 91; Y8950 quick6 + rand
+  200000 7: 0 mismatches; `make controls6` obj7 / obj8 / obj9 (new: MAME's IRQ expected) 15 / 15 caught;
+  `run_mutants.py --check` 117 patterns (8 new IRQ mutants, 2 status-mask patterns moved); new Y8950 bins `yirq.*`
+  (incl. masked rises, mask-write and status-read clears, unmask shows), status bins for the INT semantics, invariant
+  statx (INT == any visible flag). TYPE 0 / 1 / 2 unchanged, proved mechanically: the RTL diff vs base_pre_irq is
+  inside `g_y8950` / `g_opl` / `ym3526sv_adpcmb` plus the `ab_feos / ab_fbrdy` declaration and the `assign irq =
+  st_a | st_b` line moving into `g_opl` unchanged; Verilator's generated C++ for TYPE 0 / 1 / 2 (tb_top, -O3) is
+  identical to base_pre_irq's after normalising the embedded source path (md5 e4732735 / 0010425a / 0d0f5a06); the
+  campaign benches old vs new give identical whole stdout (directed 2 + rand 60000 1001 2, TYPE 0, 1, 2 opl2 1 / 0).
+  So the 569f589d / 5ee8c4ce results stand without re-running.
+  **NOT RUN (owner decision 2026-12-13, "sync it"): `make full6` and `run_mutants.py` (117) after the IRQ change.** The Y8950 campaign / mutant numbers above are PRE-IRQ (RTL before 1ee6011c). Post-IRQ evidence = light checks only (quick6, rand, controls6 incl. obj9, invariants) + the TYPE 0/1/2 mechanical proof. RTL 1ee6011c synced into Arcade-SNKZ80_MiSTer as is; the HW test there is the check. Run both if a Y8950 problem shows on HW.
+- Bench notes: `TB_TYPE 3` builds default to `TB_CHIP 2`; Y8950 internals via `UA()` (`tb_top.u.g_y8950.u_ab.*`); `y_` methods in the bench.
+
 ## 2026-12-11/12: TYPE 2 (YM3526 / YM3812 chosen at run time) — 🟡 sim-verified, not compiled in Quartus, not on HW
 Owner-approved 2026-12-11 for Arcade-TehkanZ80 (OPL pool 3 -> 2 instances). New input `opl2` (TYPE 2 only: 1 =
 YM3812, taken while `rst` is high, held until the next reset; the ay8910sv TYPE 4 contract). The three `OPL2` uses
@@ -46,29 +88,26 @@ Earlier status line (2026-12-02): sim-verified: YM3526 + YM3812 RTL, reference, 
   the clamp value unmasked (RTL), feedback mirror reset timing at `/IC` (bench).
 
 ## STOP items (need the owner)
-1. **Y8950 data-port read map in MAME.** `ymfm_opl.cpp` `y8950::read_data()` has `case 0x09: case 0x1a: result =
-   m_adpcm_b.read(m_address - 0x07);`, i.e. ADPCM-B registers 2 and 0x13, which `adpcm_b_channel::read()` answers with 0
-   (it returns memory data only for register 8). The write side (`y8950::write_data`) maps the ADPCM data register at
-   **0x0F** (= ADPCM register 8), as the Y8950 register map does. Measured against MAME's own code (`verify/y8950_read_probe.cpp`, `make y8950probe`,
-   linked with the reference objects; ROM mode, MEMDATA set, start unit 2): reads at 0x0F give
-   `ff ff ff ff ff ff` (the "unexpected read" default), at 0x09 / 0x1A `00 ...`, while memory from byte 0x40 holds
-   `c3 ca d1 d8 df e6`. So in MAME a CPU can never read ADPCM memory through the data port. **Decide:** build the Y8950
-   to MAME (read of 0x0F = 0xFF, 0x09 / 0x1A = 0) or to the datasheet (0x0F = memory data through `read_ram()`).
-   Cheap settling test: the same read on real MSX-Audio hardware / a known-good dump of a program that reads
-   ADPCM RAM back (e.g. an MSX-Audio RAM test) — or the Y8950 application manual's register table.
-   **Owner decision 2026-12-02: follow the datasheet** (0x0F read = memory data). Settled by `docs/Y8950_datasheet.pdf`
-   (Yamaha No.85-10, p.7 address map): the readable data-port registers are 0x05 Key Board IN, 0x0F ADPCM-DATA,
-   0x19 I/O DATA, 0x1A PCM-DATA. 0x09 (START ADD L) is not readable. MAME's `case 0x09: // ADPCM data` is a typo for
-   0x0F (0x0F - 7 = ADPCM-B reg 8, the one `adpcm_b_channel::read()` answers). Build: 05 / 0F / 19 / 1A readable, 0F
-   via the memory read path; other reads 0xFF as MAME. The lockstep bench carries this as the one deliberate deviation.
-   The 8-page sheet has the register map, pins and bus timing only; ADPCM / memory-control behaviour still comes from
-   MAME's ymfm. Y8950 stays an optional later phase (no Technos set uses it).
-2. **Y8950 not built** (optional last phase): besides item 1, it needs the ADPCM-B engine (ymfm `adpcm_b_channel`:
-   clock / output with 16 x 17 interpolation and level multiply, CPU / external memory modes, BRDY / EOS / PLAYING),
-   a req / ack memory port like `upd7759sv`'s, the 4-bit I/O and keyboard ports, and status reads with side effects
-   (`read_status()` calls `set_reset_status`). The pool types would then grow (superset): `rd` strobe use, memory port,
-   I/O ports.
-3. Add `ym3526_i_t` / `ym3526_o_t` (`verify/pool_type_proposal.sv`) to the master `chip_pool_pkg.sv` (not edited here).
+1. **Y8950 data-port read map** — DONE 2026-12-13 per the owner decision (datasheet: 05 / 0F / 19 / 1A readable, 0F =
+   ADPCM memory through ymfm's `read_ram`; 09 = 0xFF). The one deliberate deviation from MAME (whose `case 0x09` is a
+   typo for 0x0F; evidence: `verify/y8950_read_probe.cpp`, `make y8950probe`). One marked block in the RTL
+   (`ym3526sv_adpcmb`, "DATA-PORT READ MAP"); control obj7 (MAME's map) is caught. **Fallback (owner 2026-12-13):** if
+   the datasheet map fails on HW (a game's ADPCM RAM read-back misbehaves), change `8'h0f` -> `8'h09` there and in the
+   heavy-read condition, and say so here. SNK boards never read the data port.
+2. **Y8950 /IRQ sources — DECIDED + BUILT 2026-12-13 (deliberate deviation 2).** Owner: follow the datasheet; the
+   semantics it leaves open = "assume OPL behaviour" = **the verified OPL timer-flag rules extended to EOS / BUF RDY**
+   (owner's assumption, datasheet silent): set on the condition's rise masked or not; hidden from status / INT / /IRQ
+   while masked, shown when unmasked; cleared by a 04 write with its mask bit (bit 7 clear), by IRQ RST (04 bit 7: all
+   four flags), by a status read while masked, and when its ADPCM-B condition clears; /IRQ = INT = any unmasked flag
+   (level); 04 resets to 0; power-on / `/IC`: BUF RDY flag 1, EOS 0. T1 / T2 unchanged. (A first version with "masked
+   flags are never set" was a misstatement of the OPL rules, corrected by the coordinator the same day.) One marked
+   place: "IRQ SOURCES", `IRQ_DS` (0 = MAME fallback). **HW check: BUF RDY = 1 with 04 = 0 holds /IRQ low from power-on
+   until the program masks / resets it — first SNKZ80 HW test (Victory Road / Guerrilla War / Psycho Soldier sound)
+   decides; if wrong: `IRQ_DS = 0`.**
+3. Pool types — DONE 2026-12-13: the Y8950 superset is in the master (`chip_pool_pkg.sv` md5 37554936, passaudit
+   PASS); `pool_type_proposal.sv` = its text; the fleet wrapper lints clean against it (TYPE 0-3). No sequencing
+   hazard for new syncs; TehkanZ80 / Technos6502 tie `mem_ack` / `mem_rd` / `kb_in` / `io_in` = 0 at their next sync.
+
 4. Quartus 17 compile: area / Fmax; check the `ramstyle = "MLAB, no_rw_check"` RAMs map as intended.
 
 ## Side finding (not in this folder, not edited)
@@ -79,6 +118,7 @@ same flags), so the edit is not needed. Owner / ym2413sv's next session to resto
 
 ## Resume
 `make -C verify selftest lint build quick` then `make -C verify full JOBS=2` / `make -C verify mutants JOBS=2`
+(Y8950: `make -C verify build6 quick6 controls6 full6`; `$OUT/obj6/Vtb_top` = TYPE 3 vs Y8950)
 (OUT = /Work/Projects/verilator_local_files/ym3526sv/build; at most 2 heavy jobs on this machine). Benches:
 `$OUT/obj0/Vtb_top` (YM3526), `$OUT/obj1/Vtb_top` (YM3812): `rand <samples> <seed> [ce_period [jitter]]` or
 `directed <seed>`; env `YM_STOP1=1` stops at the first mismatch, `YM_DBG=1` prints the boundary-test points;

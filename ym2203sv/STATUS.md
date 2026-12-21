@@ -20,7 +20,7 @@ Updated 2026-12-03. **Definition of done met in simulation**; not synthesised (n
 
 ## Done / verified
 - `rtl/ym2203sv.sv` (+ `_eg`, `_op`, `_fp`, `_tables`), `rtl/ym2203sv_fleet.sv`, `verify/pool_type_proposal.sv`
-  (`ym2203sv_i_t` / `_o_t`; the master's jt03-shaped `ym2203_i_t` untouched).
+  (`ym2203sv_i_t` / `_o_t`, now in the master).
 - Reference: MAME's ymopn.cpp + ymfm (opn, fm, ssg, adpcm) unchanged behind `verify/shim/`; `ref_selftest` 32 / 32;
   RTL tables == ymfm's (`tables-check`).
 - Lockstep (`make full`): 32.0 M output samples / 4.99 G clk, 0 mismatches, 97 / 97 required coverage bins.

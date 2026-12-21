@@ -3,8 +3,7 @@
 // made inside, input pins registered, bus activity registered to output pins so nothing is optimised away.
 // Revision macros: M6800SV_SEL=<n> selects MODEL (0 = "MC6802" default, 1 = "MC6800", 2 = "MC6808", 3 = "MC6801",
 // 4 = "MC6803", 5 = "HD6301V1", 6 = "HD63701V0"; 6801 / 6301 families: ports from / to pins, the on-chip ROM read from the
-// test RAM's top 2 KB / 4 KB); M6800SV_QTOP_JT680X builds jotego's
-// jt680x (6802 microcode, Rodimus_Chips_MiSTer/jt680x_6802) in the same top instead, as the size reference.
+// test RAM's top 2 KB / 4 KB).
 module m6800sv_qtop (
     input  logic       clk,             // core clock (m6800sv_qtop.sdc: 96 MHz)
     input  logic       reset_pin,
@@ -33,16 +32,6 @@ module m6800sv_qtop (
     logic [13:0] rom_a;
     logic  [7:0] rom_d, port_sig;
 
-`ifdef M6800SV_QTOP_JT680X
-    jt680x u_cpu (
-        .rst(~reset_n), .clk(clk), .cen(cen4), .wr(wr), .addr(a), .din(din), .dout(dout), .ext_halt(~halt_n),
-        .ba(ba), .irq(~irq_n), .nmi(~nmi_n), .irq_icf(1'b0), .irq_ocf(1'b0), .irq_tof(1'b0), .irq_sci(1'b0),
-        .irq_cmf(1'b0), .irq2(1'b0)
-    );
-    wire vma = 1'b1;
-    assign rom_a = 14'h0000; assign port_sig = 8'h00;
-    localparam int SEL = 0;
-`else
   `ifdef M6800SV_SEL
     localparam int SEL = `M6800SV_SEL;                  // 0 MC6802, 1 MC6800, 2 MC6808
   `else
@@ -64,7 +53,6 @@ module m6800sv_qtop (
     assign wr = ~rw & x_cs;
     always_ff @(posedge clk)
         port_sig <= p1_out ^ p1_ddr ^ p3_out ^ p3_ddr ^ p4_out ^ p4_ddr ^ {p2_out, 3'b000} ^ {p2_ddr, os3_n, mode[1:0]};
-`endif
 
     // 8 KB RAM, mirrored
     logic [7:0] ram [0:8191];

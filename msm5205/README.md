@@ -27,8 +27,8 @@ Pool type (master `chip_pool_pkg`): `msm5205_i_t` / `msm5205_o_t`.
 |---|---|
 | `rtl/msm5205.sv` | 647d2879 |
 
-Promoted 2026-11-30 from `Arcade-Irem1_MiSTer` (`rtl/sound/msm5205.sv`), byte-identical. The fleet otherwise uses
-jotego's `jt5205`; this model is kept because it restored Moon Patrol's "thonk" that was inaudible with `jt5205`
+Promoted 2026-11-30 from `Arcade-Irem1_MiSTer` (`rtl/sound/msm5205.sv`), byte-identical. Also in Universal
+(Indoor Soccer) since 2026-12-13. It restored Moon Patrol's "thonk" that an earlier ADPCM model left inaudible
 (HW-confirmed in Irem1, 2026-10-25; mechanism unconfirmed). Audit of this file vs the Universal copy (comments-only
 difference, every behaviour checked against MAME): `Claude/unify/msm5205.md`.
 

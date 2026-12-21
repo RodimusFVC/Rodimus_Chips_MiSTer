@@ -7,7 +7,7 @@ sets).
 - 2026-12-01: `por` input (power-on: as `rst` + IRAM cleared) and `mcs51_i_t.por` in the master package: quartet's
   soft-reset hang (README `por`). Bench re-run with `por` 0: selftest, lint, quick (directed, 256 opcodes x 2000, 1 M
   random steps) 0 mismatches. Rig: lint against the master package (scratch-package step and proposal deleted).
-  SegaSystem1-2 now uses it too (8751 sets + nob, por = core reset; replaced jtframe_8751mcu + Oregano, 2026-12-01).
+  SegaSystem1-2 now uses it too (8751 sets + nob, por = core reset; replaced the Oregano core, 2026-12-01).
 - `rtl/mcs51sv.sv` core, `rtl/mcs51sv_fleet.sv` wrapper, types in the master `chip_pool_pkg.sv`; lint clean (RTL, tb_top, wrapper vs the master pkg).
 - Reference `verify/mcs51_ref.h` generated from MAME by `gen_ref.py`; `ref_selftest` 30 / 30.
 - Lockstep: 156.3 M steps, 0 mismatches, all 256 opcodes >= 138 k executions; mutants 28 / 28 (see `REPORT.md`).

@@ -23,7 +23,7 @@ Imported 2026-10-29 from `SegaSystem1-2` (`rtl/cpu/i8255/`).
 
 ## Fleet copies
 
-- Identical: SegaSystem1-2 (pool slot `i8255_0`; replaced its own copy and jt8255, 2026-12-01)
+- Identical: SegaSystem1-2 (pool slot `i8255_0`; replaced its own copy, 2026-12-01)
 - Different: -
 
 ## License

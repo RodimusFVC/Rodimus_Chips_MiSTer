@@ -84,4 +84,26 @@ uint32_t ym_ref_outputs(ym_ref *r);
 void     ym_ref_set_hooks(std::function<uint8_t(int)> io_rd, std::function<void(int, uint8_t)> io_wr,
                           std::function<uint8_t(uint32_t)> mem_rd, std::function<void(uint32_t, uint8_t)> mem_wr);
 
+// ---- Y8950 (type 2) only
+// ADPCM-B state + the chip's I/O direction and the FM engine's raw status (cheap; the bench reads it every clk)
+struct ym_ref_ab_state
+{
+	uint32_t status, buffer, nibbles, position, curaddress;
+	int32_t  accumulator, output, prev_output, step;
+	uint8_t  regs[0x11];
+	uint8_t  io_ddr, fm_status;
+};
+void     ym_ref_get_ab(ym_ref *r, ym_ref_ab_state *a);
+// a device read (offset 0 = status_r / read_status, 1 = the data port) with the DATA-PORT READ MAP chosen by mamemap:
+//   mamemap 0 (the chip's map, owner decision 2026-12-02, Y8950 datasheet p.7): address 0x0F = ymfm's own
+//     adpcm_b_engine::read(0x08) (ADPCM memory through read_ram, with its side effects), 0x09 = 0xFF (no access);
+//     every other address = MAME's y8950::read_data() unchanged (0x05 / 0x19 ports, 0x1A = adpcm read(0x13) = 0, 0xFF);
+//   mamemap 1: MAME's y8950::read_data() for every address (its case 0x09 = ADPCM data). This is the ONE deliberate
+//     deviation of the chip from MAME; the bench uses mamemap 0, the control obj7 mamemap 1.
+uint8_t  ym_ref_read_y(ym_ref *r, int offset, int mamemap);
+// the same read without side effects (the ADPCM-B channel / registers, the FM status / IRQ state and the IRQ line are
+// saved and restored; ym_ref_peeking() is true meanwhile, so the bench's memory / port hooks do not log)
+uint8_t  ym_ref_peek_y(ym_ref *r, int offset, int mamemap);
+bool     ym_ref_peeking();
+
 #endif

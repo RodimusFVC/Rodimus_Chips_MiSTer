@@ -19,7 +19,7 @@ ff94109f rtl/m6800sv_seq_6800.sv
 | Bus-check mutant (carry in the "X + offset w/o carry" cycle) | caught at once |
 | 6802 on-chip RAM / RE through the top (`verify/top6802`) | PASS |
 | Verilator 4.204 lint (`-Wall`, MC6800 / 6802 / 6808) | clean |
-| Quartus 17 (owner build 2026-12-02, 96 MHz constraint, slow 1100 mV 100 C) | MC6802 797 ALM / 258 reg / 9 M10K, fmax 97.9 MHz, setup +0.207 ns; MC6800 / MC6808 801 ALM / 256 reg, 96.8 MHz, +0.081 ns; **jt680x reference 1 025 ALM / 217 reg, 85.6 MHz, -1.264 ns** (first try hit Error 10028, two drivers of `a` / `dout`: fixed, lockstep + top6802 re-run) |
+| Quartus 17 (owner build 2026-12-02, 96 MHz constraint, slow 1100 mV 100 C) | MC6802 797 ALM / 258 reg / 9 M10K, fmax 97.9 MHz, setup +0.207 ns; MC6800 / MC6808 801 ALM / 256 reg, 96.8 MHz, +0.081 ns (first try hit Error 10028, two drivers of `a` / `dout`: fixed, lockstep + top6802 re-run) |
 
 Bugs the lockstep found and fixed: A / B select for 0x40 / 0x50 and PSH / PUL; TST's suppressed write strobe leaking
 into interrupt pushes; IRQ taken after SEI; TAP must block IRQ at its boundary whatever A's I bit (datasheet Figure 10);
@@ -121,11 +121,11 @@ sequence follow MAME's count / the 6801 (not drawn in the Handbook).
 
 ## Fleet
 
-- Qix sound CPU (MC6802, pool type `m680x_i_t`) swapped from jt680x 2026-12-03, sim only: frames byte-identical in
-  6 games, audio levels identical, pitch 0-0.55 % lower (jt680x's 6802 microcode ran up to 0.7 % fast). HW-accepted 2026-12-03 (Zoo Keeper music fine).
-- Irem1 sound CPU (MC6803, mode 2: P21 pull-up, P20 / P22 low) swapped from jt680x + m6803 wrapper 2026-12-03;
-  owner compiled + HW: "works fine on all the games I tried". jt680x / m6803 removed from Irem1.
-- Namco6809 Sky Kid MCU (HD63701V0, mode 6) swapped from jtframe_6801mcu 2026-12-03: frames byte-identical (skykid /
+- Qix sound CPU (MC6802, pool type `m680x_i_t`) swapped in 2026-12-03, sim only: frames byte-identical in
+  6 games, audio levels identical, pitch 0-0.55 % lower (the previous CPU ran up to 0.7 % fast). HW-accepted 2026-12-03 (Zoo Keeper music fine).
+- Irem1 sound CPU (MC6803, mode 2: P21 pull-up, P20 / P22 low) swapped in 2026-12-03;
+  owner compiled + HW: "works fine on all the games I tried".
+- Namco6809 Sky Kid MCU (HD63701V0, mode 6) swapped in 2026-12-03: frames byte-identical (skykid /
   drgnbstr), audio identical to the coin; owner HW: "Works great."
 
 ## Resolved: "checkpoint-3 core breaks Qix on hardware" (2026-12-03) — not the core
@@ -146,4 +146,4 @@ QSF (OFF, as the master template); Qix runs checkpoint 3. Original investigation
 
 ## Next checkpoints
 
-Sky Kid swap onto HD63701V0 (Namco6809, replacing jtframe_6801mcu), then NamcoSystem1 (its agent); 6301X / Y, 6801U4.
+Sky Kid swap onto HD63701V0 (Namco6809), then NamcoSystem1 (its agent); 6301X / Y, 6801U4.

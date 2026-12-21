@@ -2,7 +2,7 @@
 
 General Instrument **AY-3-8910 / AY-3-8912 / AY-3-8913** and Yamaha **YM2149** PSG: three square-wave tones, one noise
 generator, one envelope generator, two 8-bit I/O ports; `TYPE` 4 = AY-3-8910 or YM2149 chosen at run time. Own
-SystemVerilog design, written 2026-11-26 to replace jotego's jt49 across the fleet. Behaviour is MAME 0.289
+SystemVerilog design, written 2026-11-26. Behaviour is MAME 0.289
 `ay8910.cpp`'s, proved by a lockstep against MAME's own code (see Verify: 236.9 M chip-clock steps x 12 configurations,
 0 mismatches; 45 / 45 mutants).
 
@@ -58,9 +58,9 @@ unchanged (the select folds to a constant).
 | `clk` | in | fabric clock (48-50 MHz in the fleet; any rate works) |
 | `rst` | in | synchronous, active high. Registers 0-13 = 0 (both ports become inputs, envelope shape 0), registers 14 / 15 keep their value, chip deselected (reads 0xFF, data writes ignored until an address is latched), LFSR = 1. The first `rst` clk strobes `ioa_wr` / `iob_wr` with 0xFF |
 | `cen` | in | chip CLOCK pin enable: one clk per AY clock cycle (1-4 MHz) |
-| `sel` | in | pin 26: 1 = normal (one sample per 8 `cen`), 0 = clock halved (one sample per 16 `cen`) = YM2149 /SEL low; on an AY type it is jt49's `sel` (MAME: the same chip at half the clock) |
+| `sel` | in | pin 26: 1 = normal (one sample per 8 `cen`), 0 = clock halved (one sample per 16 `cen`) = YM2149 /SEL low; on an AY type: the same chip at half the clock (MAME) |
 | `ym` | in | TYPE 4 only (ignored otherwise): 1 = YM2149, 0 = AY-3-8910. Taken while `rst` is high, held until the next reset (see TYPE 4) |
-| `bdir`, `bc2`, `bc1` | in | bus control pins. `{bdir,bc2,bc1}` = 001 / 100 / 111 latch address, 110 write, 011 read, 000 / 010 / 101 inactive (a jt49_bus-style 2-pin bus: `bc2 = 1`) |
+| `bdir`, `bc2`, `bc1` | in | bus control pins. `{bdir,bc2,bc1}` = 001 / 100 / 111 latch address, 110 write, 011 read, 000 / 010 / 101 inactive (a 2-pin bus: tie `bc2 = 1`) |
 | `din` [7:0] | in | data bus in |
 | `dout` [7:0] | out | read data for the selected register (combinational from the state and the pins; 0xFF while no register is selected) |
 | `ioa_in`, `iob_in` [7:0] | in | port pins |
@@ -139,90 +139,35 @@ MAME's own `build_mixer_table()` (`verify/ay_tables.cpp` on `verify/ay8910_ref.h
 `rtl/ay8910sv_fleet.sv` uses `chip_pool_pkg::ay8910_i_t` / `ay8910_o_t` (master `chip_pool_pkg.sv`; the text in
 `verify/pool_type_proposal.sv` is what was added). `ay8910_i_t.ym` (2026-12-02) is the last (lowest) field, so 0 = AY /
 no change and a core's idle constant `{1'b1, {($bits(ay8910_i_t)-1){1'b0}}}` keeps its meaning; cores that assign the
-fields one by one leave it undriven (0), which TYPE 0-3 ignore. These are the fleet's only AY pool types: the jt49-era types (`ay_*`,
-`ayr_*`, `ayio_*`, `aysel_*`, `jt49_*`) were removed from the master 2026-11-30, once every core had migrated.
+fields one by one leave it undriven (0), which TYPE 0-3 ignore. These are the fleet's only AY pool types.
 
-## Migrating from `jt49_bus`
+Levels (fixed volume v, relative to full scale; MAME legacy 1 kOhm = the default tables):
 
-| jt49_bus | ay8910sv | Notes |
-|---|---|---|
-| `.rst_n` | `.rst(~rst_n)` | synchronous here |
-| `.clk` | `.clk` | |
-| `.clk_en` | `.cen` | same signal (the AY clock) |
-| `.bdir` | `.bdir` | |
-| `.bc1` | `.bc1` | |
-| (BC2 high inside) | `.bc2(1'b1)` | |
-| `.din` | `.din` | valid in the access's last clk |
-| `.sel` | `.sel` | same meaning (0 = clock / 2) |
-| `.dout` | `.dout` | jt49: registered, R0 readable straight after reset. Here: combinational, 0xFF until an address is latched; hold the read code >= 2 clk |
-| `.sound` [9:0] | `.mix` [17:0] | see levels below |
-| `.A` / `.B` / `.C` [7:0] | `.ch_val[0..2]` (or `.ch_idx` / `.ch_env` + the board's curve) | |
-| `.sample` | `.sample` | jt49: every 8 `clk_en` at the sample count; here 7 clk after the tick |
-| `.IOA_in` / `.IOB_in` | `.ioa_in` / `.iob_in` | choose `PORTA_PINS` / `PORTB_PINS` from the MAME driver: read callback set = 1 |
-| `.IOA_out` / `.IOB_out` | `.ioa_out` / `.iob_out` | jt49: always register 14 / 15. Here 0xFF while the port is an input; `ioa_wr` / `iob_wr` strobe each send |
-| `.IOA_oe` / `.IOB_oe` (newer jt49) | `.ioa_oe` / `.iob_oe` | same (register 7 bits 6 / 7) |
-| `COMP` parameter | `VOL_TAB` / `ENV_TAB` (from `gen_tables.py params`) | output curve |
-| `CLKDIV` parameter | none | fixed at MAME's /8 (`sel` = 0: /16) |
-| `MUTE_NULL_PERIOD` (newer jt49) | none | period 0 always = 1 (MAME) |
-
-What jt49's outputs correspond to here:
-- jt49 `A` = `lut[COMP][i]`, 8-bit unsigned 0..255, with i = `{vol, vol[3]}` (fixed volume) or the 5-bit envelope (32
-  steps on every chip). The nearest here: `(ch_val + 4096) >> 6` with the default tables (0..256: same full scale as
-  `A`, MAME's AY curve instead of `lut[COMP]`).
-- jt49 `sound` = A + B + C, 10-bit unsigned 0..765. The nearest: `(mix + 12288) >> 1` with the default tables
-  (0..24576) is the same full scale as jt49 `{sound, 5'd0}` (0..24480, the fleet's usual 16-bit packing) within 0.4 %.
-
-Known level changes (fixed volume v, relative to full scale; MAME legacy 1 kOhm = the default tables):
-
-| v | MAME legacy | MAME discrete 3.3 k | MAME resistor 1 k | jt49 COMP 0 | COMP 2 (3'b010) | COMP 4 (3'b100) |
-|---|---|---|---|---|---|---|
-| 15 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
-| 14 | 0.792 | 0.850 | 0.816 | 0.706 | 0.839 | 0.898 |
-| 13 | 0.599 | 0.689 | 0.654 | 0.498 | 0.706 | 0.808 |
-| 12 | 0.473 | 0.571 | 0.509 | 0.353 | 0.592 | 0.725 |
-| 11 | 0.354 | 0.449 | 0.385 | 0.247 | 0.498 | 0.651 |
-| 10 | 0.266 | 0.351 | 0.303 | 0.176 | 0.420 | 0.584 |
-| 9 | 0.192 | 0.262 | 0.213 | 0.122 | 0.353 | 0.525 |
-| 8 | 0.117 | 0.165 | 0.127 | 0.086 | 0.294 | 0.471 |
-| 7 | 0.095 | 0.135 | 0.105 | 0.051 | 0.227 | 0.380 |
-| 6 | 0.058 | 0.085 | 0.064 | 0.035 | 0.192 | 0.251 |
-| 5 | 0.044 | 0.063 | 0.044 | 0.024 | 0.161 | 0.220 |
-| 4 | 0.031 | 0.046 | 0.030 | 0.016 | 0.133 | 0.173 |
-| 3 | 0.023 | 0.034 | 0.020 | 0.012 | 0.114 | 0.114 |
-| 2 | 0.018 | 0.026 | 0.014 | 0.008 | 0.094 | 0.063 |
-| 1 | 0.014 | 0.020 | 0.010 | 0.004 | 0.078 | 0.039 |
-
-- From jt49 COMP 0: mid volumes come out louder (v14 +12 %, v12 +34 %, v8 +36 %, v4 +94 %); from COMP 2 / COMP 4 the low
-  volumes come out much quieter (COMP 4 v8: 0.47 -> 0.12). Re-trim the board's gain after migrating.
-- MAME's legacy curve has a DC offset (-0.125 per channel, `mix` = -12288 with all channels at 0); jt49 starts at 0.
-  The DC blocker removes it.
-- Envelope: 16 steps on the AY (jt49: 32 half-size steps), same cycle length.
-
-Behaviour differences, measured side by side (`make jt49cmp`: the fleet's jt49 from Konami82; `make jt49cmp_new`: the
-newer upstream copy probed earlier; same bus traffic, `cen` every 12 clk; ay8910sv = MAME):
-
-| Case | ay8910sv (MAME) | jt49 (Konami82) | newer jt49 |
+| v | MAME legacy | MAME discrete 3.3 k | MAME resistor 1 k |
 |---|---|---|---|
-| read straight after reset, no address latched | FF (deselected) | 00 (R0) | as Konami82 |
-| data write before any address | ignored | accepted | as Konami82 |
-| R14 / R15 after reset | kept | cleared | reads the pins |
-| R14 read, port input (pins A5, R14 3C) | `PORTA_PINS` 1: A5, 0: 3C | A5 | A5 |
-| R14 read, port output | `PORTA_PINS` 1: A5, 0: 3C | 3C | A5 |
-| IOA_out while the port is an input | FF | register 14 | register 14 |
-| read-back masks | AY-3-8910 only | every type | every type |
-| tone period 0 | = period 1 | = period 1 | **muted** (`MUTE_NULL_PERIOD` = 1) |
-| noise period 0 | = period 1 | = period 1 | **muted** |
-| period lowered below the running count | subtracted as often as it fits, toggling each time | one toggle, count restarts: output level differs in about half the cases (22 / 40) | about half (18 / 40) |
-| noise bit | LFSR bit 0 | **inverted** (same LFSR, leads by 2 x NP - 3 samples) | inverted |
-| envelope steps (AY) | 16, end value twice at a turn | 32 half-size steps | 32 |
-| envelope cycle, period 0 / 1 / 2 | 32 / 64 / 128 samples | same | same |
-| shape rewritten mid-step | the step count runs on (next step after the remaining count: 63 samples in the test) | step timing restarts (2 samples) | same |
-| output timing | once per sample, 7 clk after the tick | A / B / C round-robin every 4 `clk_en` | same |
-| write timing | at the end of the write code | register follows `din` during the strobe | same |
+| 15 | 1.000 | 1.000 | 1.000 |
+| 14 | 0.792 | 0.850 | 0.816 |
+| 13 | 0.599 | 0.689 | 0.654 |
+| 12 | 0.473 | 0.571 | 0.509 |
+| 11 | 0.354 | 0.449 | 0.385 |
+| 10 | 0.266 | 0.351 | 0.303 |
+| 9 | 0.192 | 0.262 | 0.213 |
+| 8 | 0.117 | 0.165 | 0.127 |
+| 7 | 0.095 | 0.135 | 0.105 |
+| 6 | 0.058 | 0.085 | 0.064 |
+| 5 | 0.044 | 0.063 | 0.044 |
+| 4 | 0.031 | 0.046 | 0.030 |
+| 3 | 0.023 | 0.034 | 0.020 |
+| 2 | 0.018 | 0.026 | 0.014 |
+| 1 | 0.014 | 0.020 | 0.010 |
+
+- MAME's legacy curve has a DC offset (-0.125 per channel, `mix` = -12288 with all channels at 0); the
+  DC blocker removes it.
+- Envelope: 16 steps on the AY, 32 on the YM2149, same cycle length.
 
 ## Verify
 
-`verify/`: `make selftest | lint | build | quick | full | mutants | jt49cmp | jt49cmp_new` (Verilator 4.204, g++;
+`verify/`: `make selftest | lint | build | quick | full | mutants` (Verilator 4.204, g++;
 `make full JOBS=n`, `JOBS=n VJ=1 make mutants` to limit parallel jobs).
 Build output goes to `/Work/Projects/verilator_local_files/ay8910sv/`. `make ref` regenerates
 `ay8910_ref.h` from `verify/mame/` (MAME's files verbatim behind a framework shim, `gen_ref.py`); `make tables`
@@ -270,8 +215,7 @@ Hardware: all but LaserdiscGames compiled and played on hardware by the owner, 2
 LaserdiscGames migrated the same day, hardware test pending. Per-core migration reports (inventory, MAME config,
 parameters, before / after levels): `/Work/Projects/verilator_local_files/_aymig/<core>/REPORT.md`.
 
-Still on jt49 by design: jotego's YM2203 / YM2610 (jt03 / jt12, NeoGeo and UPLFramebuffer) carry jt49 inside the FM chip
-(vendor, not a standalone AY). JunoFirst and Tutankham are deprecated (folded into Konami82) and were not migrated.
+JunoFirst and Tutankham are deprecated (folded into Konami82) and were not migrated.
 
 ## License
 

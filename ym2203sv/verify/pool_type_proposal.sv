@@ -1,5 +1,5 @@
 // pool_type_proposal.sv -- typedefs proposed for RodimusCoresMaster_MiSTer/rtl/chip_pool_pkg.sv (master, not edited here).
-// Paste inside `package chip_pool_pkg;` (next to the existing jt03-shaped ym2203_i_t / _o_t, which stay as they are).
+// Paste inside `package chip_pool_pkg;`.
 // verify/make_scratch_pkg.py appends exactly this text to a scratch copy of the master package, which
 // rtl/ym2203sv_fleet.sv is linted against.
 

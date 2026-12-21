@@ -8,7 +8,7 @@ the parameter `MODEL`; MC6801U4 and the HD6301X / Y families come later. Own cle
 
 Status: checkpoints 1-3 sim-verified (`STATUS.md`); on hardware in Qix (MC6802) and Irem1 (MC6803); HD6301V family
 not yet compiled in Quartus (revisions `_6301` / `_63701` ready in `syn/quartus/`). Design: `DESIGN.md`; plan and owner decisions:
-`Claude/m680x_design_2026-12-02.md`; inventory of the jt680x / mc6809 copies it replaces: `Claude/m680x_2026-12-02.md`.
+`Claude/m680x_design_2026-12-02.md`.
 
 Fleet: Qix sound (MC6802), Irem1 sound (MC6803); next Sky Kid (HD63701V0, Namco6809).
 
@@ -26,7 +26,7 @@ Fleet: Qix sound (MC6802), Irem1 sound (MC6803); next Sky Kid (HD63701V0, Namco6
 | `verify/lockstep/` | Verilator lockstep bench RTL vs reference + per-cycle datasheet bus check (`README.md` there) |
 | `verify/top6802/` | directed test of the 6802 on-chip RAM / RE through the top |
 | `verify/pool_type_proposal.sv` | the superset `m6800_i_t` / `m6800_o_t` for the master (goes in with the first swap) |
-| `syn/quartus/` | Quartus 17 size / timing test project (revisions MC6802, MC6800, MC6808, MC6801, MC6803, HD6301V1, HD63701V0, jt680x reference) |
+| `syn/quartus/` | Quartus 17 size / timing test project (revisions MC6802, MC6800, MC6808, MC6801, MC6803, HD6301V1, HD63701V0) |
 
 ## Interface (checkpoint 1)
 

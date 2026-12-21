@@ -6,8 +6,8 @@ BSD-3-Clause, copyright-holders Steve Ellenoff, Manuel Abadia, Couriersud). MAME
 flag, cycle count and quirk; `verify/` holds a lockstep bench against MAME's own code (extracted, not retyped).
 Status: 🟡 sim-verified, not yet in Quartus / on hardware (numbers in `REPORT.md`).
 
-Replaces the Oregano `mc8051_core` (`jtframe_8751mcu`) copies: no `@Ri` write above 0x7F into the SFRs
-(the fleet's "Oregano mc8051 indirect write to 80-FF hits SFRs" pitfall; jotego's `jt8051` has the same bug), read-modify-write instructions read the port **latch**, T0 / T1 / INT0 /
+Replaces the Oregano `mc8051_core` copies: no `@Ri` write above 0x7F into the SFRs
+(the fleet's "Oregano mc8051 indirect write to 80-FF hits SFRs" pitfall), read-modify-write instructions read the port **latch**, T0 / T1 / INT0 /
 INT1 are real pins. First users: Sega System 16A (bodyslam, quartet, quarteta, quartet2) and Sega System 1 / 2 (choplift,
 shtngmst, nob).
 

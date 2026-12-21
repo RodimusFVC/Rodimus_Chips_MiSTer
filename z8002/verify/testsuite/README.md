@@ -1,7 +1,7 @@
 # z8002 differential test suite
 
 Exhaustive opcode-level verification of `rtl/cpu/z8002/z8002.sv` against MAME's
-z8000 core, in the style of jtcores / SingleStepTests.
+z8000 core, in the style of SingleStepTests.
 
 **Bar: MAME parity.** MAME runs Pole Position correctly, so anything that matches it
 architecturally cannot be our bug. This does not claim silicon accuracy.

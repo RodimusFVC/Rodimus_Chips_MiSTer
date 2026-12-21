@@ -141,8 +141,7 @@ outputs them as separate streams), any DAC curve beyond `roundtrip_fp`.
 
 ## Fleet pool types (proposed, not in the master)
 
-`verify/pool_type_proposal.sv` (paste into `chip_pool_pkg`, next to the master's existing jt03-shaped `ym2203_i_t` /
-`_o_t`, which stay untouched; `rtl/ym2203sv_fleet.sv` is linted against a scratch copy with it appended):
+`verify/pool_type_proposal.sv` (in the master `chip_pool_pkg`; `rtl/ym2203sv_fleet.sv` is linted against a scratch copy with it appended):
 
 ```systemverilog
 typedef struct packed {

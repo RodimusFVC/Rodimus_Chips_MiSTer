@@ -4,7 +4,7 @@ NEC **uPD7759** ADPCM speech processor in SystemVerilog, plus the **uPD7756** (`
 the behaviour of MAME's `upd775x_device` / `upd7759_device` / `upd7756_device` (`src/devices/sound/upd7759.cpp`, `.h`;
 BSD-3-Clause, copyright-holders Juergen Buchmueller, Mike Balfour, Howie Cohen, Olivier Galibert, Aaron Giles). MAME
 is the reference for every state, wait, byte and quirk; `verify/` holds a lockstep bench against MAME's own code
-(MAME's two files compiled as they are behind a shim, not retyped). Not derived from jotego's jt7759.
+(MAME's two files compiled as they are behind a shim, not retyped). Not derived from any other FPGA implementation.
 Status: 🟡 sim-verified, not yet in Quartus / on hardware (numbers in `REPORT.md`).
 
 First user: Sega System 16B (slave mode, DRQ = sound Z80 NMI). Later: System 18 and other boards in stand-alone mode

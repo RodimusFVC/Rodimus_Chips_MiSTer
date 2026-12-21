@@ -9,11 +9,10 @@ register, CSM, busy flag, CT1 / CT2 output pins. The **YM2164 (OPP)** is the sam
 `.h`, `ymfm_mame.h`), which runs Aaron Giles' ymfm library (`3rdparty/ymfm/src/ymfm_opm.cpp` / `.h` `ym2151`, on
 `fm_engine_base<opm_registers>` in `ymfm_fm.h` / `.ipp`); BSD-3-Clause. MAME / ymfm is the reference for every value,
 step and quirk; `verify/` holds a lockstep bench against MAME's own code (the MAME and ymfm files compiled as they are
-behind a small shim, not retyped). Not derived from any other FPGA OPM implementation (clean room: jotego's jt51,
-which this chip replaced in the fleet, was not opened).
-Status: 🟢 on hardware in SegaSystem16 (A/B against jt51 first, then sole YM2151), Williams and Atari68K (owner 2026-12-02); sim and Quartus numbers in `REPORT.md`.
+behind a small shim, not retyped). Not derived from any other FPGA OPM implementation (clean room).
+Status: 🟢 on hardware in SegaSystem16, Williams and Atari68K (owner 2026-12-02); sim and Quartus numbers in `REPORT.md`.
 
-Users (replaced jotego's jt51 fleet-wide, 2026-12-02, all on hardware): **Arcade-SegaSystem16_MiSTer** (16A / 16B
+Users (2026-12-02, all on hardware): **Arcade-SegaSystem16_MiSTer** (16A / 16B
 sound), **Arcade-Atari68K_MiSTer** (Atari JSA / System 1 boards), **Arcade-Williams_MiSTer** (Joust 2 BG board). Also **Arcade-NamcoSystem1_MiSTer** (namcos1 stereo, namcos86 right
 channel; on hardware with the round-2 copy 2026-12-03, synced to the fmsv version 2026-12-03 — it was missing from this
 list, so the fmsv rollout skipped it).
@@ -143,7 +142,7 @@ real time. Here:
 ## Fleet pool types (in the master since 2026-12-02)
 
 `verify/pool_type_proposal.sv` = the text added to the master `chip_pool_pkg.sv` (md5 666d41d5); `rtl/ym2151sv_fleet.sv`
-is linted against it. `jt51_i_t` / `jt51_o_t` were removed from the master once every core had moved (2026-12-02).
+is linted against it.
 Users: SegaSystem16, Atari68K, Williams, NamcoSystem1 (slot `ym2151_0`).
 
 ```systemverilog
@@ -170,7 +169,7 @@ typedef struct packed {
 } ym2151_o_t;
 ```
 
-Swap notes for the per-core tasks (from the master's `jt51_i_t` comment only): there is no `cen_p1`; `ce` is the chip
+Wiring notes: `ce` is the chip
 clock itself (3.58 / 4 MHz). `left` / `right` are MAME's stream values (full scale 32768), so each core's mix level is
 re-checked against MAME's route gains when it moves. Status is read at A0 = 1 (MAME).
 

@@ -6,7 +6,7 @@ behaviour of MAME's `ym2413_device` (`src/devices/sound/ymopl.cpp`, `.h`, `ymfm_
 ymfm library (`3rdparty/ymfm/src/ymfm_opl.cpp` / `.h` `opll_base` + `ym2413`, on `fm_engine_base<opll_registers>` in
 `ymfm_fm.h` / `.ipp`); BSD-3-Clause. MAME / ymfm is the reference for every value, step and quirk; `verify/` holds a
 lockstep bench against MAME's own code (the MAME and ymfm files compiled as they are behind a small shim, not
-retyped). Not derived from jotego's jt2413 / jtopl.
+retyped). Not derived from any other FPGA implementation.
 Status: 🟡 sim-verified, not yet in Quartus / on hardware (numbers in `REPORT.md`).
 
 First users: the Korean Sega System 16B bootlegs **atomicp** and **snapper** (`segas16b.cpp`: YM2413 at 5 MHz written

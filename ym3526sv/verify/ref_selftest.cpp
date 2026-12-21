@@ -1,9 +1,10 @@
-// ref_selftest.cpp -- checks the reference (MAME's ym3526_device / ym3812_device built from verify/mame/ behind
+// ref_selftest.cpp -- checks the reference (MAME's ym3526_device / ym3812_device / y8950_device built from verify/mame/ behind
 // verify/shim/) against values worked out by hand from MAME's / ymfm's source, so the bench is known to drive and
 // read it correctly (writes, reads, samples, timers, IRQ, time) before anything is compared with the RTL.
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 #include "ref_api.h"
 
 static int g_fail = 0, g_pass = 0;
@@ -291,6 +292,117 @@ int main()
 	ym_ref_get_state(r, &s);
 	CHECK(s.c_waveform[0] == 0, "YM3526: one waveform");
 	ym_ref_destroy(r);
+
+	// 16. Y8950 (y8950_device: ymfm y8950 = OPL + adpcm_b_engine). Values from ymfm_opl.cpp y8950::* and
+	//     ymfm_adpcm.cpp adpcm_b_channel::*.
+	{
+		static uint8_t mem[1 << 21];
+		for (int i = 0; i < (1 << 21); i++) mem[i] = uint8_t(i * 7 + 3);
+		struct Op { int we; uint32_t a; int d; };
+		static std::vector<Op> ops;
+		static std::vector<int> iow;
+		static int ioin[2] = { 0x0a, 0x5c };
+		ops.clear(); iow.clear();
+		ym_ref_set_hooks([](int i) { return uint8_t(ioin[i]); }, [](int i, uint8_t d) { iow.push_back(i * 256 + d); },
+		                 [](uint32_t a) { if (!ym_ref_peeking()) ops.push_back({ 0, a, 0 }); return mem[a]; },
+		                 [](uint32_t a, uint8_t d) { ops.push_back({ 1, a, d }); mem[a] = d; });
+		ym_ref_ab_state ab;
+		r = fresh(2, 4000000);
+		CHECK(ym_ref_stream_rate(r) == 55555 && ym_ref_outputs(r) == 1, "Y8950 rate %u", ym_ref_stream_rate(r));
+		// power-on: status = BRDY only (no | 0x06); ADPCM-B limit 0xFFFF, step 127, address 0 (not latched)
+		CHECK(ym_ref_read_y(r, 0, 0) == 0x08, "Y8950 status %02x", ym_ref_read_y(r, 0, 0));
+		CHECK(ym_ref_read_y(r, 1, 0) == 0xff, "Y8950 data at 00");
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.status == 0x02 && ab.step == 127 && ab.curaddress == 0 && ab.regs[0x0c] == 0xff && ab.regs[0x0d] == 0xff, "Y8950 ADPCM power-on");
+		// ADPCM-B / port writes do not reach the FM engine (no modified mark); 08 does (low bits to ADPCM-B reg 1 | 0x80)
+		smp(r);
+		wr(r, 0x07, 0x00); wr(r, 0x12, 0x80); wr(r, 0x10, 0xff); wr(r, 0x11, 0xff);
+		ym_ref_get_state(r, &s);
+		CHECK(s.modified == 0 && s.regs[0x12] == 0 && s.ab_regs[0x0b] == 0x80 && s.ab_regs[9] == 0xff && s.ab_regs[10] == 0xff, "ADPCM writes: FM modified %x", s.modified);
+		wr(r, 0x08, 0xcf);
+		ym_ref_get_state(r, &s);
+		CHECK(s.modified == 0x1ff && s.regs[8] == 0xc0 && s.ab_regs[1] == 0x8f, "08 split: FM %02x ADPCM %02x", s.regs[8], s.ab_regs[1]);
+		wr(r, 0x08, 0x00);
+		// CPU-driven playback, delta-N 0xFFFF, level 0x80: START -> status PLAYING | BRDY
+		wr(r, 0x07, 0x80);
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.status == 0x16 && ab.curaddress == 0xffffffffu, "START: status %x cur %x", ab.status, ab.curaddress);
+		CHECK(ym_ref_read_y(r, 0, 0) == 0x09, "START status read %02x", ym_ref_read_y(r, 0, 0));
+		wr(r, 0x0f, 0x7f);                                   // CPU byte: BRDY drops
+		CHECK(ym_ref_read_y(r, 0, 0) == 0x01, "after CPU byte %02x", ym_ref_read_y(r, 0, 0));
+		smp(r);                                              // position 0xFFFF, no step
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.position == 0xffff && ab.nibbles == 0, "sample 1: pos %x", ab.position);
+		smp(r);                                              // carry, no nibble yet; fetch takes the CPU byte, BRDY
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.position == 0xfffe && ab.nibbles == 2 && ab.buffer == 0x7f000000u && (ab.status & 2), "sample 2: buffer %08x", ab.buffer);
+		// nibble 7: delta (2 * 7 + 1) * 127 / 8 = 238; step 127 * 153 / 64 = 303; output (238 * 0xFFFD >> 16) * 128 >> 11 = 14
+		int32_t o = smp(r);
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.accumulator == 238 && ab.output == 238 && ab.prev_output == 0 && ab.step == 303 && ab.nibbles == 1, "nibble 7: acc %d step %d", ab.accumulator, ab.step);
+		CHECK(o == 14, "ADPCM output %d", o);
+		// nibble F: delta -(15 * 303 / 8) = -568 -> -330; drained: accumulator 0, step 127, EOS, internal playing off
+		smp(r);
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.output == -330 && ab.accumulator == 0 && ab.step == 127 && (ab.status & 0x01) && !(ab.status & 0x10), "nibble F: out %d status %x", ab.output, ab.status);
+		CHECK(ym_ref_read_y(r, 0, 0) == 0x19, "EOS status read %02x", ym_ref_read_y(r, 0, 0));
+		wr(r, 0x04, 0x10);                                   // 04 bit 4: clears EOS (and masks it)
+		ym_ref_get_ab(r, &ab);
+		CHECK(!(ab.status & 1), "EOS cleared by 04 bit 4: %x", ab.status);
+		wr(r, 0x04, 0x00);
+		CHECK(ym_ref_read_y(r, 0, 0) == 0x09, "status after EOS clear %02x", ym_ref_read_y(r, 0, 0));
+		// a status read clears flags hidden by their masks: timer A 0xFF with mask 6 set, expire, read, unmask
+		wr(r, 0x02, 0xff); wr(r, 0x04, 0x41);
+		for (int k = 0; k < 6; k++) smp(r);
+		ym_ref_get_state(r, &s);
+		CHECK((s.status & 0x40) && !(ym_ref_peek_y(r, 0, 0) & 0x40), "masked flag A set %02x", s.status);
+		ym_ref_read_y(r, 0, 0);
+		ym_ref_get_state(r, &s);
+		CHECK(!(s.status & 0x40), "status read cleared masked flag A: %02x", s.status);
+		wr(r, 0x04, 0x00);
+		ym_ref_get_state(r, &s);
+		CHECK(!(s.status & 0x40) && s.irq_state == 0, "unmasked: flag A gone");
+		// ROM, start unit 2 (byte 0x40), MEMDATA, no START: data-port reads at 0F = memory with two dummy bytes (the
+		// CPU data register, 0 after reset); 09 reads 0xFF; MAME's own map reads 0xFF at 0F
+		ym_ref_reset(r);
+		ops.clear();
+		wr(r, 0x08, 0x01); wr(r, 0x09, 0x02); wr(r, 0x0a, 0x00); wr(r, 0x0b, 0xff); wr(r, 0x0c, 0xff); wr(r, 0x07, 0x20);
+		ym_ref_write(r, 0, 0x0f);
+		CHECK(ym_ref_peek_y(r, 1, 1) == 0xff, "MAME map at 0F");
+		uint8_t p1 = ym_ref_peek_y(r, 1, 0), p2 = ym_ref_peek_y(r, 1, 0);
+		ym_ref_get_ab(r, &ab);
+		CHECK(p1 == 0 && p2 == 0 && ab.curaddress == 0xffffffffu && ops.empty(), "peek: no side effects");
+		int rd[6];
+		for (int k = 0; k < 6; k++) rd[k] = ym_ref_read_y(r, 1, 0);
+		CHECK(rd[0] == 0 && rd[1] == 0 && rd[2] == 0xc3 && rd[3] == 0xca && rd[4] == 0xd1 && rd[5] == 0xd8, "0F reads %02x %02x %02x %02x %02x %02x", rd[0], rd[1], rd[2], rd[3], rd[4], rd[5]);
+		CHECK(ops.size() == 6 && ops[0].a == 0x40 && ops[5].a == 0x45 && !ops[0].we, "memory reads %zu", ops.size());
+		ym_ref_write(r, 0, 0x09);
+		CHECK(ym_ref_read_y(r, 1, 0) == 0xff && ops.size() == 6, "09 not readable");
+		// ports: I/O direction 0x05, data 0xFF -> I/O write 0x05; keyboard out; reads of 05 / 19 / 1A
+		wr(r, 0x18, 0xf5); wr(r, 0x19, 0xff); wr(r, 0x06, 0x5a);
+		CHECK(iow.size() == 2 && iow[0] == 0x005 && iow[1] == 0x15a, "port writes");
+		ym_ref_write(r, 0, 0x05);
+		int kb = ym_ref_read_y(r, 1, 0);
+		ym_ref_write(r, 0, 0x19);
+		int io = ym_ref_read_y(r, 1, 0);
+		ym_ref_write(r, 0, 0x1a);
+		int pcm = ym_ref_read_y(r, 1, 0);
+		CHECK(kb == 0x5c && io == 0x0a && pcm == 0x00, "port reads %02x %02x %02x", kb, io, pcm);
+		// /IC (device_reset): ADPCM-B registers and channel reset, I/O direction kept
+		ym_ref_reset(r);
+		ym_ref_get_ab(r, &ab);
+		CHECK(ab.io_ddr == 0x05 && ab.regs[2] == 0 && ab.regs[0x0c] == 0xff && ab.status == 0x02 && ab.curaddress == 0, "reset: ddr %x", ab.io_ddr);
+		// record to RAM (1-bit DRAM: 4-byte units), start 0, stop 0: bytes 0..3 written, the 4th write hits the end:
+		// EOS, address back to latching
+		ops.clear();
+		wr(r, 0x08, 0x00); wr(r, 0x07, 0x60);
+		for (int k = 0; k < 4; k++) wr(r, 0x0f, 0x10 + k);
+		ym_ref_get_ab(r, &ab);
+		CHECK(ops.size() == 4 && ops[3].we && ops[3].a == 3 && ops[3].d == 0x13 && mem[2] == 0x12, "record writes %zu", ops.size());
+		CHECK((ab.status & 1) && ab.curaddress == 0xffffffffu, "record end: status %x", ab.status);
+		ym_ref_destroy(r);
+		ym_ref_set_hooks(nullptr, nullptr, nullptr, nullptr);
+	}
 
 	printf("ref_selftest: %d / %d checks passed\n", g_pass, g_pass + g_fail);
 	return g_fail ? 1 : 0;

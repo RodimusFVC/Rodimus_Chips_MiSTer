@@ -2,14 +2,13 @@
 
 2026-12-02. Yamaha YM2151 (OPM), own design, behaviour-exact to MAME's `ym2151_device` (ymopm.cpp + ymfm). Status:
 🟢 round 2 (block RAM for ALMs, this report's RTL) on hardware in SegaSystem16, Atari68K, Williams (owner 2026-12-03:
-"sound perfect"); lockstep vs MAME's own code 0 mismatches, 0 coverage holes, 102 / 102 mutants. About 1,050 ALMs
-(jt51 ~1,170), 585 registers (jt51 ~1,400), 7 M10K (jt51 8), 0 DSP (jt51 1).
+"sound perfect"); lockstep vs MAME's own code 0 mismatches, 0 coverage holes, 102 / 102 mutants. About 1,050 ALMs,
+585 registers, 7 M10K, 0 DSP.
 
-## Quartus 17.0.2 (Arcade-SegaSystem16, 5CSEBA6U23I7, core clock 50.35 MHz, next to jt51 for the A/B)
+## Quartus 17.0.2 (Arcade-SegaSystem16, 5CSEBA6U23I7, core clock 50.35 MHz)
 
 | | ALMs needed | registers | block memory bits | M10K | DSP | worst internal setup slack |
 |---|---|---|---|---|---|---|
-| jt51 (for scale) | 1,174 | 1,406 | 2,616 | 8 | 1 | - |
 | ym2151sv round 0 | 1,502 (top 754, eg 162, lfo 167, op 121, pg 124, MLABs 140) | 890 | 17,728 | 5 | 0 | +0.031 ns (register RAM -> key-scaled rates -> envelope step -> w_att) |
 | ym2151sv round 1 | 1,411 (top 760, eg 111, lfo 164, op 119, pg 108, MLABs 140) | 1,202 | 17,408 | 4 | 0 | **+4.337 ns** (pg phase table -> w_ph) |
 | ym2151sv round 1b | **1,187** (top 493, eg 123, lfo 166, op 120, pg 118, MLABs 150 incl. the queue) | **565** | 17,408 | **4** | **0** | **+3.622 ns** (noise-waveform RAM -> LFO PM) |
@@ -103,4 +102,4 @@ and `ymfm_mame.h` are also identical to ym3526sv's copies.
 
 ## Not done / open
 - Round 2 compiled and on hardware in the three cores (owner 2026-12-03).
-- Master pool types (`verify/pool_type_proposal.sv`) not added; per-core jt51 swaps not started (see `STATUS.md`).
+- Master pool types added; per-core swaps done 2026-12-02 (see `STATUS.md`).

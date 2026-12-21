@@ -5,7 +5,7 @@ Date 2026-12-02 (TYPE 4 added; first version 2026-11-27). Reference: MAME 0.289 
 `private:` / `protected:` opened). Output tables from MAME's own `build_mixer_table()` (`verify/gen_tables.py`).
 Tools: Verilator 4.204. RTL md5: `rtl/ay8910sv.sv` 3674208c, `rtl/ay8910sv_fleet.sv` 05368b49 (before TYPE 4:
 48b5669c / af815e8f). Build output and logs: `/Work/Projects/verilator_local_files/ay8910sv/` (`full_results.txt`,
-`mutants.txt`, `jt49cmp_results.txt`, `jt49cmp_new_results.txt`; the 2026-11-27 runs as `*_2026-11-27.txt`).
+`mutants.txt`; the 2026-11-27 runs as `*_2026-11-27.txt`).
 
 ## TYPE 4 (2026-12-02)
 
@@ -69,8 +69,8 @@ period 0 / 1 / 0xFFFF; shape rewrites while holding (22.8 k) and running; direct
 ## Mutants
 
 45 / 45 caught, control passes (every one by the first, dense random run). The original 31 (same bugs, patterns moved
-to the renamed `emask` / `ysel` / `tv0` lines): tone, noise, envelope (including resetting the count on a shape write,
-jt49's way), masks, address decode, deselected reads, the pins store, port callbacks, reset, mixer, the tied-output
+to the renamed `emask` / `ysel` / `tv0` lines): tone, noise, envelope (including resetting the count on a shape write),
+masks, address decode, deselected reads, the pins store, port callbacks, reset, mixer, the tied-output
 code, per-channel tables, `sel`. 14 new on TYPE 4:
 
 | Mutant | Bug | Caught by |
@@ -96,30 +96,9 @@ declaration and the package name).
 
 ## Size (estimate, no synthesis run)
 
-TYPE 4 adds one flip-flop and the YM2149 table lookup beside the AY one; TYPE 0-3 unchanged. About 365 flip-flops plus 66 for `ch_val` / `mix` (they drop out if a board leaves them unconnected). Probably 1.5-2x
-jt49's area, mostly the tone divider. Longest path: two chained 13-bit compare-subtracts, well inside 50 MHz. With
+TYPE 4 adds one flip-flop and the YM2149 table lookup beside the AY one; TYPE 0-3 unchanged. About 365 flip-flops plus 66 for `ch_val` / `mix` (they drop out if a board leaves them unconnected), mostly the tone
+divider. Longest path: two chained 13-bit compare-subtracts, well inside 50 MHz. With
 `MIX3D` = 1 the tied-output ROM (from the 17,442-bit `TAB3D` parameter, built by an `initial` loop) takes ~2 M10K.
 
 MAME's tone `while` loop (a period lowered below the running count subtracts many times in one sample) is a 6-clk
 division after each tick, which is why outputs appear 6-7 clk after the tick.
-
-## jt49 comparison (information only)
-
-Against the fleet copy (Konami82) and the newer upstream copy (`verilator_local_files/jt49/probe/new`):
-
-| Case | MAME / ay8910sv | jt49 (Konami82) | newer jt49 |
-|---|---|---|---|
-| read after reset, nothing latched | FF | 00 | 00 |
-| data write before any address | ignored | accepted | accepted |
-| R14 / R15 over reset | kept | cleared | reads the pins |
-| R14 read, port input / output (pins A5, R14 3C) | pins mode A5 / A5; latch mode 3C / 3C | A5 / 3C | A5 / A5 |
-| IOA_out while port is input | FF | register | register |
-| read-back masks | AY-3-8910 only | every type | every type |
-| tone and noise period 0 | = period 1 | = period 1 | **muted** |
-| period lowered below the count | MAME's loop | one toggle; output level differs in 22 of 40 cases | differs in 18 of 40 |
-| noise bit | LFSR bit 0 | inverted (same LFSR, leads by 2*NP-3 samples) | inverted |
-| AY envelope | 16 steps | 32 half-size steps (same cycle length) | same |
-| shape rewritten mid-step | count runs on (63 samples to next step in the test) | restarts (2 samples) | same |
-
-The fleet's current jt49 (Konami82) treats period 0 as 1, as MAME does; only the newer upstream mutes it
-(`MUTE_NULL_PERIOD=1` default). Migration table and level changes: `README.md`.

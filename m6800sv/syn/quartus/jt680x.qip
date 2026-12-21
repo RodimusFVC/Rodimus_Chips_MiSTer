@@ -1,5 +1,0 @@
-set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) ../../../jt680x_6802/rtl/jt680x_alu.v]
-set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) ../../../jt680x_6802/rtl/jt680x_ctrl.v]
-set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) ../../../jt680x_6802/rtl/jt680x_regs.v]
-set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) ../../../jt680x_6802/rtl/jt680x.v]
-set_global_assignment -name SEARCH_PATH [file join $::quartus(qip_path) ../../../jt680x_6802/rtl]

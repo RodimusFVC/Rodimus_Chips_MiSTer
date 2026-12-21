@@ -72,23 +72,3 @@ full: build
 mutants: build
 	python3 -B -I run_mutants.py $(abspath ..) $(OUT)
 
-# information only (not part of the chip): side-by-side run with jotego's jt49_bus. The jt49 sources are copied into
-# $(OUT) first (read only at their origin). jt49cmp = the fleet's copy (Konami82), jt49cmp_new = the newer upstream copy
-# probed earlier (JT49_NEW).
-JT49     ?= /Work/Projects/Arcade-Konami82_MiSTer/rtl/sound/jt49/hdl
-JT49_NEW ?= /Work/Projects/verilator_local_files/jt49/probe/new
-define jt49run
-	@mkdir -p $(OUT)/$(1)_scratch $(OUT)/$(1)_obj
-	cp $(2)/*.v $(OUT)/$(1)_scratch/
-	verilator --cc --build -j 8 -O2 -Wno-fatal -Wno-lint -Wno-style --top-module tb_cmp -Mdir $(OUT)/$(1)_obj \
-	    $(abspath jt49cmp/tb_cmp.sv) $(RTL) $(OUT)/$(1)_scratch/*.v
-	$(MAKE) -s -C $(OUT)/$(1)_obj -f Vtb_cmp.mk verilated.o
-	g++ -std=c++20 -O2 -w -I$(OUT)/$(1)_obj -I$(VROOT)/include -I$(VROOT)/include/vltstd -faligned-new -o $(OUT)/$(1) \
-	    $(abspath jt49cmp/cmp.cpp) $(OUT)/$(1)_obj/Vtb_cmp__ALL.a $(OUT)/$(1)_obj/verilated.o
-	$(OUT)/$(1) | tee $(OUT)/$(1)_results.txt
-endef
-.PHONY: jt49cmp jt49cmp_new
-jt49cmp:
-	$(call jt49run,jt49cmp,$(JT49))
-jt49cmp_new:
-	$(call jt49run,jt49cmp_new,$(JT49_NEW))

@@ -1,6 +1,5 @@
 // Copyright (C) 2026 Rodimus
-// ym2203sv on the fleet pool bus types (chip_pool_pkg::ym2203sv_i_t / _o_t; proposed in verify/pool_type_proposal.sv,
-// not the master's older jt03-shaped ym2203_i_t / _o_t). Fields are assigned one by one (Quartus 17: no whole-struct
+// ym2203sv on the fleet pool bus types (chip_pool_pkg::ym2203sv_i_t / _o_t, verify/pool_type_proposal.sv). Fields are assigned one by one (Quartus 17: no whole-struct
 // outputs driven from a sub-instance).
 
 module ym2203sv_fleet #(

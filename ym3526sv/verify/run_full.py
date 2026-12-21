@@ -4,14 +4,15 @@
 # comma list, default 0,1,2,3): directed runs + random runs over several clock ratios, in parallel. Sums the bench's
 # RESULT / COV lines per configuration, lists coverage holes, writes <out>/full_results.txt. Exit 0 = every run passed
 # with 0 mismatches and no hole. Configurations 2 / 3 run the same stimulus as 0 / 1 (the bench seeds and stimulus
-# follow the reference chip). (Adapted from ym2413sv/verify/run_full.py, ours.)
+# follow the reference chip). 6 = TYPE 3 vs Y8950 (2026-12-13; Y8950 bins replace the status / opl2 bins). (Adapted from
+# ym2413sv/verify/run_full.py, ours.)
 import re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 out, jobs = sys.argv[1], int(sys.argv[2])
 scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0
 OBJS = [int(x) for x in sys.argv[4].split(",")] if len(sys.argv) > 4 else [0, 1, 2, 3]
-NAMES = {0: "YM3526", 1: "YM3812", 2: "T2sel0_YM3526", 3: "T2sel1_YM3812"}
+NAMES = {0: "YM3526", 1: "YM3812", 2: "T2sel0_YM3526", 3: "T2sel1_YM3812", 6: "Y8950"}
 M = 1000000
 RUNS = []
 for t in OBJS:
@@ -38,7 +39,7 @@ def need_bins(t):
     for st in ("AT", "DC", "SU", "RL"):
         need += ["rate_%s.%d" % (st, r) for r in [0] + list(range(4, 64))]
     need += ["ws.m0", "ws.c0"] + (["ws.%s%d" % (o, k) for o in "mc" for k in (1, 2, 3)] if t % 2 == 1 else [])
-    if t >= 2:
+    if t in (2, 3):
         need += ["opl2." + k for k in ("resets", "noise_high_clks", "wse_on_writes", "e0_f5_writes")]
     need += ["alg.0", "alg.1"] + ["fb.%d" % k for k in range(8)]
     for g in ("am", "pm", "egt", "ksr"):
@@ -56,7 +57,20 @@ def need_bins(t):
                                     "unmask_shows", "irq_reset", "irq_rise", "irq_fall", "reset_running")]
     need += ["bload.%d" % k for k in range(16)]
     need += ["csm." + k for k in ("keyon_ops", "exp_and_write", "exp_and_tick", "queue", "after_tick", "exp_csm_off")]
-    need += ["status." + k for k in ("s06", "sa6", "sc6", "se6", "a1")]
+    if t == 6:
+        need += ["status.a1"] + ["ystatus.s%02x" % v for v in (0x00, 0x01, 0x88, 0x89, 0x90, 0x91, 0x98, 0x99, 0xc0, 0xa0, 0xe0,
+                                                             0xc8, 0xa8, 0xe8, 0xc9, 0xa9)]
+        need += ["yirq." + k for k in ("irq_ab", "unmask_show", "irst_clear", "rise_masked", "rise_eos", "rise_brdy", "clr_brdy",
+                                       "mskw_clear", "rd_clear")]
+        need += ["ynib.%d" % k for k in range(16)]
+        need += ["ydec." + k for k in ("step_min", "step_max", "acc_hi", "acc_lo", "out_nz", "interp", "lvl_max")]
+        need += ["yplay." + k for k in ("cpu", "rom", "ram8", "ram1", "cpu_take", "limit_wrap", "hi_addr", "end_rep", "start", "stop", "rst_flag")]
+        need += ["yeos." + k for k in ("end", "rep", "drain", "drain_rep", "rec", "clr04")]
+        need += ["ymem." + k for k in ("rd", "wr", "lat0", "lat1", "lat2_8", "lat9_48", "cancel_buf", "cancel_cpd", "ic_pending", "rec_w", "supp_w")]
+        need += ["yread." + k for k in ("r0f", "r0f_pad", "r0f_zero", "r05", "r19", "r1a", "r09", "other", "w0f_read", "w0f_cpu", "status", "st_clear")]
+        need += ["yport." + k for k in ("kb_w", "io_w", "io_partial", "tick_wr", "tick_start")]
+    else:
+        need += ["status." + k for k in ("s06", "sa6", "sc6", "se6", "a1")]
     need += ["bus." + k for k in ("resets", "poweron", "same_clk_tick", "clk_before_tick", "clk_after_tick", "during_sample",
                                   "addronly", "dataonly")]
     need += ["bus2.reset_and_write", "bus2.reset_write_tick", "clamp.hi", "clamp.lo"]

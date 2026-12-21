@@ -3622,8 +3622,8 @@ and two `mus020` rows were also run with `RES = 1`: output byte-identical to `RE
     - adapter `rtl/lib/m68ksv/m68ksv_tg68k.sv`: 68010 build, `clk` 14.318 MHz with alternating enables aligned to the
       7.159 MHz board clock;
     - CPU select `constant USE_M68KSV` in `rtl/gauntlet/MAIN.vhd`.
-  - **The core did not build as shipped:** duplicate `VGA_SL` driver; `jt51` submodule empty (jotego's jt51 copied
-    byte-identical from Arcade-Williams).
+  - **The core did not build as shipped:** duplicate `VGA_SL` driver; the YM2151 submodule empty (filled from
+    Arcade-Williams).
   - **With m68ksv:** ROMs load; G1 / G2 show a flashing red box at the top.
   - **Not established:** there is no TG68K baseline, so the failure is not attributed to m68ksv.
   - **Abandoned:** the user deleted the test-bed core (it doesn't build from its own repo).

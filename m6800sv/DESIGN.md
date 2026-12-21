@@ -68,7 +68,7 @@ RTI's own boundary.
 - 6800 interrupt-entry cycle 2 (unlabeled in Figure 9) and the 6801 / 6301 interrupt, reset and WAI-exit sequences:
   from the MAME reference bus log + the 6801 RM chapters.
 - Hitachi HD6301 cycle-by-cycle table (handbook) and the X / Y peripherals.
-- Area target: below jt680x (≈ 1.0 k ALM + 16 M10K microcode per instance), measured per MODEL.
+- Area target: below 1.0 k ALM per instance, measured per MODEL.
 
 ## 5. Quartus 17.0 rules
 

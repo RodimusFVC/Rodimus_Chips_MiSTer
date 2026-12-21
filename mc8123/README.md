@@ -9,7 +9,7 @@ David Widel; MAME 0.289, copied unchanged to `verify/mame/`). Status: 🟡 **sim
 First users: the 6 Sega System 16B sets whose sound Z80 is an MC-8123 (aliensyn7, altbeast4, altbeast2, cencourt,
 shinobi4, shinobi3; key region `soundcpu:key`) and the 6 System 1 / 2 sets with an MC-8123 main CPU (blockgal;
 tokisens, wbml, wbmljo, dakkochn, ufosensi; key region `maincpu:key`). Both cores use this chip (SegaSystem1-2 since its
-standards pass 2026-12-01, replacing jotego's `jtmc8123` + adapter; frames byte-identical on wbml); it takes the MAME
+standards pass 2026-12-01; frames byte-identical on wbml); it takes the MAME
 key as it is (no inversion, key byte FF = pass-through built in).
 
 UPLFramebuffer (2026-12-01): the sound Z80 of the 4 MC-8123 sets (ninjakd2, ninjakd2c, rdaction, jt104) (`STAGES = 1`, block RAM key and ROM,

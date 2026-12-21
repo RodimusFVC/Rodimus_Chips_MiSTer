@@ -30,7 +30,6 @@ across a machine reset.
 
 - Identical: Centipede (Multipede, NVRAM via `ext_*`; `rtl/rodimus/`, 2026-11-02), SpaceInvaders (invmulti, `ext_*` tied off; `rtl/rodimus/`, 2026-11-02)
 - Different: -
-- Same chip, other implementation: Nintendo uses jotego's `jt9346` (vendor, Braze kits)
 
 ## License
 

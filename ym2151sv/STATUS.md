@@ -1,7 +1,7 @@
 # ym2151sv — STATUS
 
 Updated 2026-12-03. 🟢 round 2 on hardware in all three fleet users (SegaSystem16 incl. 7751 speech via CT1 / CT2,
-Atari68K, Williams; owner: "sound perfect"), replacing jt51 (removed from the cores, the master and this repo). Sim:
+Atari68K, Williams; owner: "sound perfect"), replacing the previous vendor YM2151 in every core. Sim:
 lockstep vs MAME 0 mismatches, 0 holes, 102 / 102 mutants. Quartus: about 1,050 ALMs, 585 registers, 7 M10K, 0 DSP;
 every core meets timing. Numbers per round: `REPORT.md`.
 
